@@ -243,8 +243,7 @@ public class NativeImageIO {
     }
 
     /** 解析派生键里的 {@code %02x%02x%02x} 颜色段（与 {@link #colorKey} 同格式）。 */
-    @Nullable
-    private float[] parseColorKey(String hex) {
+    private float @Nullable [] parseColorKey(String hex) {
         if (hex.length() != 6) {
             return null;
         }
