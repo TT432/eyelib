@@ -65,6 +65,17 @@ public final class ParticleRenderHooks {
         }
         ParticleRuntimeBridge.RENDER_MANAGER.renderAfterEntities(new BedrockParticleRenderer(event.getPoseStack()));
     }
+    //?} else {
+    /**
+     * 26.1 的关卡渲染是提交制：本事件在 vanilla 提交完实体、方块实体与原版粒子之后、绘制实体几何之前触发，
+     * 给出的位姿是关卡根位姿。粒子的几何在此登记到提交收集器，由 renderSolid/TranslucentFeatures 阶段绘制。
+     */
+    @SubscribeEvent
+    public static void onSubmitCustomGeometry(
+            net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent event) {
+        ParticleRuntimeBridge.RENDER_MANAGER.renderAfterEntities(
+                new BedrockParticleRenderer(event.getPoseStack(), event.getSubmitNodeCollector()));
+    }
     //?}
 
     @SubscribeEvent

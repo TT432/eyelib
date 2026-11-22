@@ -103,6 +103,7 @@ public final class ParticleRenderManager {
     public void renderAfterEntities(ParticleRenderer renderer) {
         Objects.requireNonNull(renderer, "renderer");
         particles.forEach(renderer::render);
+        renderer.finish();
     }
 
     public void clear() {
@@ -114,5 +115,12 @@ public final class ParticleRenderManager {
     @FunctionalInterface
     public interface ParticleRenderer {
         void render(BedrockParticleInstance particle);
+
+        /**
+         * 本帧粒子遍历结束。延迟提交实现（26.1 的 submitCustomGeometry）在这里把整帧几何交给提交收集器，
+         * 立即绘制的实现无需动作。
+         */
+        default void finish() {
+        }
     }
 }
