@@ -83,8 +83,9 @@ public class RenderHelper {
                     ResourceLocationBridge.toMc(params.texture()), ResourceLocationBridge.toMc(meshTexture)));
         }
 
-        // 单遍 DFS：渲染与 locator 收集合并（原 collectLocators 第二遍遍历已并入 RENDER_WITH_LOCATOR）
-        dfsModel(model).visit(params, context, ActiveModelRenderVisitors.RENDER_WITH_LOCATOR, infos, new DFSModel.StateMachine());
+        // 单遍 DFS：渲染与 locator 收集合并（原 collectLocators 第二遍遍历已并入 RENDER_WITH_LOCATOR）；
+        // 方块锚定渲染器可在作用域内覆盖 visitor（AR 安装时强制静态实例通道）。
+        dfsModel(model).visit(params, context, ActiveModelRenderVisitors.currentRenderVisitor(), infos, new DFSModel.StateMachine());
 
         return this;
     }
