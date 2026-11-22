@@ -14,6 +14,7 @@
 | 系统架构总览（构建布局 + 模块分层） | [concepts/architecture.md](concepts/architecture.md) |
 | 行为规格（测试 oracle） | [specs/](specs/) |
 | 模型动画的摄像机朝向查询 | [specs/molang-render-camera.md](specs/molang-render-camera.md) |
+| 基岩版 `/particle` 命令行为规格 | [specs/bedrock-particle-command-spec.md](specs/bedrock-particle-command-spec.md) |
 | Bedrock 差距分析 | [gap-analysis/](gap-analysis/) |
 | 下游消费方集成缺口（motions4 视角） | [gap-analysis/downstream-consumer-gaps.md](gap-analysis/downstream-consumer-gaps.md) |
 | 六边形架构 Port 清单与提取进度 | [architecture/domain-module-map.md](architecture/domain-module-map.md) |

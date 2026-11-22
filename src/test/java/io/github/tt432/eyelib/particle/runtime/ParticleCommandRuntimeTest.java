@@ -5,10 +5,29 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertIterableEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** @author TT432 */
 class ParticleCommandRuntimeTest {
+    @Test
+    void isValidEffectIdAcceptsNamespacedBedrockIdentifiers() {
+        assertTrue(ParticleCommandRuntime.isValidEffectId("minecraft:dragon_breath_fire"));
+        assertTrue(ParticleCommandRuntime.isValidEffectId("eyelib:test_unlit_alpha"));
+        assertTrue(ParticleCommandRuntime.isValidEffectId("custom.pack_1:rain/snow"));
+    }
+
+    @Test
+    void isValidEffectIdRejectsIdentifiersWithoutCompleteNamespace() {
+        assertFalse(ParticleCommandRuntime.isValidEffectId("snow"));
+        assertFalse(ParticleCommandRuntime.isValidEffectId(""));
+        assertFalse(ParticleCommandRuntime.isValidEffectId(":snow"));
+        assertFalse(ParticleCommandRuntime.isValidEffectId("minecraft:"));
+        assertFalse(ParticleCommandRuntime.isValidEffectId("minecraft:a:b"));
+        assertFalse(ParticleCommandRuntime.isValidEffectId("minecraft:消防"));
+    }
+
     @Test
     void suggestEffectIdsFiltersCaseInsensitivelyAndRejectsInvalidIds() {
         List<String> suggestions = ParticleCommandRuntime.suggestEffectIds(
