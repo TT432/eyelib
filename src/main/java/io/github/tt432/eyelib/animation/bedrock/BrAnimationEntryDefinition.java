@@ -140,7 +140,7 @@ public record BrAnimationEntryDefinition(
                         return;
                     }
                     scope.getHostContext().get(HostRoles.ANIMATION_DATA).ifPresent(animationData ->
-                            requestParticleSpawn(scope, effect, frame.locator().orElse(null), true, ticks,
+                            requestParticleSpawn(scope, effect, frame.locator().orElse(null), frame.bindToActor(), ticks,
                                     animationData.owner().particles()::add));
                 }));
     }

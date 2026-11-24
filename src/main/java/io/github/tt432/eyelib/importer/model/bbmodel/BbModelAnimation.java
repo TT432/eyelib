@@ -28,8 +28,14 @@ public record BbModelAnimation(
         String startDelay,
         @SerializedName("loop_delay")
         String loopDelay,
-        Map<String, Animator> animators
+        Map<String, Animator> animators,
+        String uuid
 ) {
+    public BbModelAnimation(String name, String loop, float length, boolean override, String animTimeUpdate,
+                            String blendWeight, String startDelay, String loopDelay, Map<String, Animator> animators) {
+        this(name, loop, length, override, animTimeUpdate, blendWeight, startDelay, loopDelay, animators, "");
+    }
+
     public static final Codec<BbModelAnimation> CODEC = RecordCodecBuilder.create(ins -> ins.group(
             Codec.STRING.fieldOf("name").forGetter(BbModelAnimation::name),
             Codec.STRING.optionalFieldOf("loop", "once").forGetter(BbModelAnimation::loop),
@@ -39,7 +45,8 @@ public record BbModelAnimation(
             Codec.STRING.optionalFieldOf("blend_weight", "").forGetter(BbModelAnimation::blendWeight),
             Codec.STRING.optionalFieldOf("start_delay", "").forGetter(BbModelAnimation::startDelay),
             Codec.STRING.optionalFieldOf("loop_delay", "").forGetter(BbModelAnimation::loopDelay),
-            Codec.unboundedMap(Codec.STRING, Animator.CODEC).optionalFieldOf("animators", Map.of()).forGetter(BbModelAnimation::animators)
+            Codec.unboundedMap(Codec.STRING, Animator.CODEC).optionalFieldOf("animators", Map.of()).forGetter(BbModelAnimation::animators),
+            Codec.STRING.optionalFieldOf("uuid", "").forGetter(BbModelAnimation::uuid)
     ).apply(ins, BbModelAnimation::new));
 
     /**
@@ -47,10 +54,16 @@ public record BbModelAnimation(
      */
     public record Animator(
             String name,
+            String type,
             List<Keyframe> keyframes
     ) {
+        public Animator(String name, List<Keyframe> keyframes) {
+            this(name, "bone", keyframes);
+        }
+
         public static final Codec<Animator> CODEC = RecordCodecBuilder.create(ins -> ins.group(
                 Codec.STRING.fieldOf("name").forGetter(Animator::name),
+                Codec.STRING.optionalFieldOf("type", "bone").forGetter(Animator::type),
                 Keyframe.CODEC.listOf().optionalFieldOf("keyframes", List.of()).forGetter(Animator::keyframes)
         ).apply(ins, Animator::new));
     }
@@ -78,15 +91,29 @@ public record BbModelAnimation(
     public record DataPoint(
             String x,
             String y,
-            String z
+            String z,
+            String effect,
+            String locator,
+            String script,
+            String file,
+            boolean bindToActor
     ) {
+        public DataPoint(String x, String y, String z) {
+            this(x, y, z, "", "", "", "", true);
+        }
+
         private static final Codec<String> SCALAR_STRING = Codec.either(Codec.STRING, Codec.either(Codec.FLOAT, Codec.BOOL))
                 .xmap(either -> either.map(Function.identity(), scalar -> scalar.map(Object::toString, value -> value ? "1" : "0")), Either::left);
 
         public static final Codec<DataPoint> CODEC = RecordCodecBuilder.create(ins -> ins.group(
                 SCALAR_STRING.optionalFieldOf("x", "0").forGetter(DataPoint::x),
                 SCALAR_STRING.optionalFieldOf("y", "0").forGetter(DataPoint::y),
-                SCALAR_STRING.optionalFieldOf("z", "0").forGetter(DataPoint::z)
+                SCALAR_STRING.optionalFieldOf("z", "0").forGetter(DataPoint::z),
+                Codec.STRING.optionalFieldOf("effect", "").forGetter(DataPoint::effect),
+                Codec.STRING.optionalFieldOf("locator", "").forGetter(DataPoint::locator),
+                Codec.STRING.optionalFieldOf("script", "").forGetter(DataPoint::script),
+                Codec.STRING.optionalFieldOf("file", "").forGetter(DataPoint::file),
+                Codec.BOOL.optionalFieldOf("bind_to_actor", true).forGetter(DataPoint::bindToActor)
         ).apply(ins, DataPoint::new));
     }
 }

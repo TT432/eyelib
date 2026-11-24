@@ -22,7 +22,11 @@ public record BBModel(
         List<Outliner.CubeOrOutliner> outliner,
         List<Texture> textures,
         List<Group> groups,
-        List<BbModelAnimation> animations
+        List<BbModelAnimation> animations,
+        List<BbModelParticle> particles,
+        List<BbModelSound> sounds,
+        @SerializedName("animation_controllers")
+        List<BbModelAnimationController> animationControllers
 ) {
     private static final Codec<Outliner.CubeOrOutliner> ROOT_OUTLINER_CODEC = Codec.either(
             Outliner.CODEC,
@@ -47,10 +51,15 @@ public record BBModel(
             ROOT_OUTLINER_CODEC.listOf().fieldOf("outliner").forGetter(BBModel::outliner),
             Texture.CODEC.listOf().fieldOf("textures").forGetter(BBModel::textures),
             Group.CODEC.listOf().optionalFieldOf("groups", List.of()).forGetter(BBModel::groups),
-            BbModelAnimation.CODEC.listOf().optionalFieldOf("animations", List.of()).forGetter(BBModel::animations)
-    ).apply(ins, (meta, name, modelIdentifier, visibleBox, resolution, elements, outliner, textures, groups, animations) ->
+            BbModelAnimation.CODEC.listOf().optionalFieldOf("animations", List.of()).forGetter(BBModel::animations),
+            BbModelParticle.CODEC.listOf().optionalFieldOf("particles", List.of()).forGetter(BBModel::particles),
+            BbModelSound.CODEC.listOf().optionalFieldOf("sounds", List.of()).forGetter(BBModel::sounds),
+            BbModelAnimationController.CODEC.listOf().optionalFieldOf("animation_controllers", List.of())
+                    .forGetter(BBModel::animationControllers)
+    ).apply(ins, (meta, name, modelIdentifier, visibleBox, resolution, elements, outliner, textures, groups, animations,
+                  particles, sounds, animationControllers) ->
             new BBModel(meta, name, modelIdentifier, visibleBox, resolution, elements, outliner,
-                    normalizeTextureUvSize(textures, resolution), groups, animations)));
+                    normalizeTextureUvSize(textures, resolution), groups, animations, particles, sounds, animationControllers)));
 
     /**
      * 对齐 Blockbench 语义：texture 未显式写 uv_width/uv_height 时，UV 空间回落到项目 resolution

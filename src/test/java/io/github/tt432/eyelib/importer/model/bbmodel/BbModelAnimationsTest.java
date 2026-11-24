@@ -129,4 +129,52 @@ class BbModelAnimationsTest {
         // 非 position/rotation/scale 通道不产生骨骼条目
         assertTrue(set.animations().get("test.c").bones().isEmpty());
     }
+
+    @Test
+    void convertsEffectAndTimelineChannels() {
+        BBModel model = parseModel("""
+                [
+                  {
+                    "name": "effects",
+                    "animators": {
+                      "effects": {
+                        "name": "Effects",
+                        "type": "effect",
+                        "keyframes": [
+                          {
+                            "channel": "particle",
+                            "time": 0.25,
+                            "data_points": [{"effect": "test:dust", "locator": "hand", "script": "v.p = 1;", "file": "particle-uuid", "bind_to_actor": false}]
+                          },
+                          {
+                            "channel": "sound",
+                            "time": 0.5,
+                            "data_points": [{"effect": "ding", "file": "sound-uuid"}]
+                          },
+                          {
+                            "channel": "timeline",
+                            "time": 0.75,
+                            "data_points": [{"script": "v.t = 2;"}]
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+                """);
+
+        BrAnimationEntrySchema entry = BbModelAnimations.toAnimationSet(model, "test").animations().get("test.effects");
+        var particle = entry.particleEffects().get(0.25F).get(0);
+        assertEquals("test:dust", particle.effect());
+        assertEquals("hand", particle.locator().orElseThrow());
+        assertEquals("v.p = 1;", particle.preEffectScript().orElseThrow().toString());
+        assertTrue(!particle.bindToActor());
+        assertEquals("ding", entry.soundEffects().get(0.5F).get(0).effect());
+        assertEquals("v.t = 2;", entry.timeline().get(0.75F).get(0).toString());
+        assertTrue(entry.bones().isEmpty());
+
+        var encoded = TestCodecUtil.unwrap(BrAnimationEntrySchema.CODEC.encodeStart(JsonOps.INSTANCE, entry));
+        BrAnimationEntrySchema decoded = TestCodecUtil.unwrap(BrAnimationEntrySchema.CODEC.parse(JsonOps.INSTANCE, encoded));
+        assertTrue(!decoded.particleEffects().get(0.25F).get(0).bindToActor());
+    }
 }

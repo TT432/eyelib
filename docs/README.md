@@ -15,6 +15,7 @@
 | 行为规格（测试 oracle） | [specs/](specs/) |
 | 模型动画的摄像机朝向查询 | [specs/molang-render-camera.md](specs/molang-render-camera.md) |
 | 基岩版 `/particle` 命令行为规格 | [specs/bedrock-particle-command-spec.md](specs/bedrock-particle-command-spec.md) |
+| `.bbmodel` 全资源导入规格 | [specs/bbmodel-import-spec.md](specs/bbmodel-import-spec.md) |
 | Bedrock 差距分析 | [gap-analysis/](gap-analysis/) |
 | 下游消费方集成缺口（motions4 视角） | [gap-analysis/downstream-consumer-gaps.md](gap-analysis/downstream-consumer-gaps.md) |
 | 六边形架构 Port 清单与提取进度 | [architecture/domain-module-map.md](architecture/domain-module-map.md) |
@@ -107,6 +108,7 @@
 | 0047 | molang 命名空间委派与单实体渲染 tick / 烘焙预热 API（G7/G8） | Implemented (2026-11-17) |
 | 0048 | 非动画 ClientEntity 的静态实例化渲染（摊平几何 + 逐实例 root 位姿） | Implemented (2026-11-17) |
 | 0049 | 26.1 粒子绘制入口——SubmitCustomGeometryEvent 与延迟提交 | Implemented (2026-11-22) |
+| 0050 | `.bbmodel` 通过统一中间数据导入六类资源 | Implemented (2026-11-24) |
 
 ## 核心原则
 

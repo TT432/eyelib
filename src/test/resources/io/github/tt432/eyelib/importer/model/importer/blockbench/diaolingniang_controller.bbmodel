@@ -1,0 +1,182 @@
+{
+  "meta": {
+    "format_version": "4.5",
+    "model_format": "bedrock",
+    "box_uv": false
+  },
+  "name": "凋灵娘",
+  "model_identifier": "unknown",
+  "visible_box": [
+    10,
+    10,
+    2
+  ],
+  "resolution": {
+    "width": 1024,
+    "height": 1024
+  },
+  "elements": [],
+  "outliner": [],
+  "textures": [],
+  "animations": [
+    {
+      "uuid": "81fd65f3-03cc-edcc-5ffe-dc55e048c38a",
+      "name": "眼神A",
+      "loop": "loop",
+      "override": false,
+      "length": 0,
+      "snapping": 48,
+      "selected": false,
+      "saved": true,
+      "path": "D:\\Minecraft\\.minecraft\\versions\\1.20.1-Forge_47.3.0\\config\\yes_steve_model\\custom\\Wither\\animations\\main.animation.json",
+      "anim_time_update": "",
+      "blend_weight": "",
+      "start_delay": "",
+      "loop_delay": "",
+      "animators": {}
+    },
+    {
+      "uuid": "44b794a1-e5ed-b968-c6fb-c5b70c8c675a",
+      "name": "眼神A眨眼",
+      "loop": "loop",
+      "override": false,
+      "length": 5,
+      "snapping": 48,
+      "selected": false,
+      "saved": true,
+      "path": "D:\\Minecraft\\.minecraft\\versions\\1.20.1-Forge_47.3.0\\config\\yes_steve_model\\custom\\Wither\\animations\\main.animation.json",
+      "anim_time_update": "",
+      "blend_weight": "",
+      "start_delay": "",
+      "loop_delay": "",
+      "animators": {}
+    },
+    {
+      "uuid": "9f4edf43-00bb-8c59-0c65-c0c9e1b196a2",
+      "name": "眼神B",
+      "loop": "loop",
+      "override": false,
+      "length": 0,
+      "snapping": 48,
+      "selected": false,
+      "saved": true,
+      "path": "D:\\Minecraft\\.minecraft\\versions\\1.20.1-Forge_47.3.0\\config\\yes_steve_model\\custom\\Wither\\animations\\main.animation.json",
+      "anim_time_update": "",
+      "blend_weight": "",
+      "start_delay": "",
+      "loop_delay": "",
+      "animators": {}
+    },
+    {
+      "uuid": "89deba37-7eb0-962a-9e25-4cf9007a0350",
+      "name": "眼神B眨眼",
+      "loop": "loop",
+      "override": false,
+      "length": 5,
+      "snapping": 48,
+      "selected": false,
+      "saved": true,
+      "path": "D:\\Minecraft\\.minecraft\\versions\\1.20.1-Forge_47.3.0\\config\\yes_steve_model\\custom\\Wither\\animations\\main.animation.json",
+      "anim_time_update": "",
+      "blend_weight": "",
+      "start_delay": "",
+      "loop_delay": "",
+      "animators": {}
+    },
+    {
+      "uuid": "1cfeeb51-9581-97e7-a580-c0bfdae0a16b",
+      "name": "眼神C",
+      "loop": "loop",
+      "override": false,
+      "length": 0,
+      "snapping": 48,
+      "selected": false,
+      "saved": true,
+      "path": "D:\\Minecraft\\.minecraft\\versions\\1.20.1-Forge_47.3.0\\config\\yes_steve_model\\custom\\Wither\\animations\\main.animation.json",
+      "anim_time_update": "",
+      "blend_weight": "",
+      "start_delay": "",
+      "loop_delay": "",
+      "animators": {}
+    },
+    {
+      "uuid": "71b87ef7-6276-dd57-b0ad-4a0306280735",
+      "name": "眼神C眨眼",
+      "loop": "loop",
+      "override": false,
+      "length": 5,
+      "snapping": 48,
+      "selected": false,
+      "saved": true,
+      "path": "D:\\Minecraft\\.minecraft\\versions\\1.20.1-Forge_47.3.0\\config\\yes_steve_model\\custom\\Wither\\animations\\main.animation.json",
+      "anim_time_update": "",
+      "blend_weight": "",
+      "start_delay": "",
+      "loop_delay": "",
+      "animators": {}
+    }
+  ],
+  "animation_controllers": [
+    {
+      "uuid": "3c0af8cc-1aac-f78e-a228-2ccf3294f2ea",
+      "type": "animation_controller",
+      "name": "player.pre_parallel_2",
+      "selected": false,
+      "selected_state": null,
+      "saved": true,
+      "path": "",
+      "initial_state": "",
+      "states": [
+        {
+          "uuid": "1c0fe375-2268-0191-f4a8-c255bf3e414c",
+          "name": "default",
+          "animations": [
+            {
+              "uuid": "4738761f-4640-7cd6-d3be-0725616e5806",
+              "key": "眼神A",
+              "animation": "81fd65f3-03cc-edcc-5ffe-dc55e048c38a",
+              "blend_value": "v.roaming.eyes_transition==0"
+            },
+            {
+              "uuid": "879d8760-eca4-4875-2d18-83710d78986b",
+              "key": "眼神B",
+              "animation": "9f4edf43-00bb-8c59-0c65-c0c9e1b196a2",
+              "blend_value": "v.roaming.eyes_transition==1"
+            },
+            {
+              "uuid": "63e967e0-91a4-74fa-3b8c-592aa3af844b",
+              "key": "眼神C",
+              "animation": "1cfeeb51-9581-97e7-a580-c0bfdae0a16b",
+              "blend_value": "v.roaming.eyes_transition==2"
+            },
+            {
+              "uuid": "79cf78dc-06c0-3e41-ed99-1005424edaa8",
+              "key": "眼神A眨眼",
+              "animation": "44b794a1-e5ed-b968-c6fb-c5b70c8c675a",
+              "blend_value": "v.roaming.eyes_transition==0"
+            },
+            {
+              "uuid": "8edea066-0eaf-1a1c-6b4a-2cde19b98d9a",
+              "key": "眼神B眨眼",
+              "animation": "89deba37-7eb0-962a-9e25-4cf9007a0350",
+              "blend_value": "v.roaming.eyes_transition==1"
+            },
+            {
+              "uuid": "ef6eb2f3-ba14-e05e-cf20-a231d8ffd039",
+              "key": "眼神C眨眼",
+              "animation": "71b87ef7-6276-dd57-b0ad-4a0306280735",
+              "blend_value": "v.roaming.eyes_transition==2"
+            }
+          ],
+          "transitions": [],
+          "sounds": [],
+          "particles": [],
+          "on_entry": "",
+          "on_exit": "",
+          "blend_transition": 0,
+          "blend_via_shortest_path": false
+        }
+      ]
+    }
+  ]
+}
