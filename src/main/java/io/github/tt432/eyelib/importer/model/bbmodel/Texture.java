@@ -40,7 +40,7 @@ public record Texture(
         String uuid,
         String source,
 
-        ImportedImageData imageData
+        @Nullable ImportedImageData imageData
 ) {
     private record Part1(
             String name,
@@ -140,20 +140,36 @@ public record Texture(
         return null;
     }
 
+    @Nullable
     private static ImportedImageData decodePngNullable(byte @Nullable [] bytes) throws IOException {
         if (bytes == null) {
-            return ImportedImageData.empty(1, 1);
+            return null;
         }
-        ImportedImageData decoded = ImportedImageData.decodePng(bytes);
-        return decoded != null ? decoded : ImportedImageData.empty(1, 1);
+        return ImportedImageData.decodePng(bytes);
     }
 
+    /**
+     * 贴图的像素宽度：优先取内嵌图片，其次 JSON 的 width，最后退回 UV 空间尺寸——
+     * 没有内嵌图片时这是唯一可知的尺寸，不能当成像素宽度处理。
+     */
     public int imageWidth() {
-        return imageData == null ? Math.max(uvWidth, Math.max(width, 1)) : imageData.width();
+        if (imageData != null) {
+            return Math.max(imageData.width(), 1);
+        }
+        if (width > 0) {
+            return width;
+        }
+        return Math.max(uvWidth, 1);
     }
 
     public int imageHeight() {
-        return imageData == null ? Math.max(uvHeight, Math.max(height, 1)) : imageData.height();
+        if (imageData != null) {
+            return Math.max(imageData.height(), 1);
+        }
+        if (height > 0) {
+            return height;
+        }
+        return Math.max(uvHeight, 1);
     }
 }
 
