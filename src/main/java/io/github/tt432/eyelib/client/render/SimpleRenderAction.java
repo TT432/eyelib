@@ -47,7 +47,14 @@ public record SimpleRenderAction<T>(
         return EntityRenderOrchestrator.renderEntityResult(this);
     }
 
-    /** 仅关心「画没画出来」的便捷入口；等价于 {@code renderResult().drawn()}。 */
+    /**
+     * 仅关心「画没画出来」的便捷入口；等价于 {@code renderResult().drawn()}。
+     * <p>
+     * 前置条件：本帧动画采样已就绪——调用方必须先 tick（{@link EntityRenderOrchestrator#tickRenderData}
+     * 或等价管线）。实体渲染入口传的是 {@code RenderData} 的动画组件，未 tick 时
+     * {@code tickedInfos}/{@code effects} 为 null，按 {@link RenderSkipReason#ANIMATION_MISSING} 当缺陷处理
+     * （dev 抛错）；这是「调用方漏 tick」，不是可兜底的回落。
+     */
     public boolean render() {
         return renderResult().drawn();
     }

@@ -295,7 +295,13 @@ public final class EntityRenderOrchestrator {
 
             // off-level 实体（CarryOn 等用不入世界的 NBT 假实体渲染）不在管道遍历范围内，
             // 必须在这里补 setup + tick，否则只能画到 NBT 里带出来的静态组件。
-            ensureDetachedEntityReady(entity, cap, params.partialTick());
+            if (!ensureDetachedEntityReady(entity, cap, params.partialTick())) {
+                // 未受管的 off-level 实体（无 client entity，如 ysm GUI 预览用的假玩家）：eyelib 没有
+                // 可画的模型，交回原版/调用方渲染（helper 已在判定点计 UNMANAGED_ENTITY）。它不参与管线遍历，
+                // 天然拿不到本帧动画采样，继续走 render() 会把「正常回落」误报成 ANIMATION_MISSING 硬错误
+                // （dev 严格模式即崩溃）。
+                return false;
+            }
 
             long poseHash = poseHash(params.poseStack().last().pose());
             Long previous = renderedPoseThisFrame(entity);
@@ -367,14 +373,18 @@ public final class EntityRenderOrchestrator {
      * <p>假实体每帧新建 ⇒ 动画播放状态没有跨帧身份（{@code query.anim_time} 恒 0、控制器状态机每帧重置），
      * 因此按实体 UUID（NBT 里稳定）缓存上一帧的 {@link AnimationComponent} 并 {@code adoptFrom} 接回，
      * 再 tick —— 否则 RC 正常但姿态永远静止。
+     *
+     * @return {@code true} 表示可以继续按 eyelib 的渲染链绘制；{@code false} 表示该实体不受 eyelib
+     * 管理（off-level 且没有 client entity），调用方应回落到原版/上游渲染器 —— 该分支就地计
+     * {@link RenderSkipReason#UNMANAGED_ENTITY}，不进 dev fail-fast
      */
-    private static void ensureDetachedEntityReady(LivingEntity entity, RenderData<?> cap, float partialTick) {
+    private static boolean ensureDetachedEntityReady(LivingEntity entity, RenderData<?> cap, float partialTick) {
         var level = getInstance().level;
         if (level == null || level.getEntity(entity.getId()) == entity) {
-            return;
+            return true;
         }
         if (cap.getRenderControllerComponent().setupFrameStamp() == ClientEntitySetup.frame()) {
-            return;
+            return true;
         }
 
         var animation = cap.getAnimationComponent();
@@ -388,7 +398,12 @@ public final class EntityRenderOrchestrator {
         setup(entity).forEach(Runnable::run);
         // 没有基岩模型组件的实体（未受管类型）不需要动画/RC 采样，直接回落到原版渲染
         if (cap.getClientEntityComponent().getClientEntity() == null) {
-            return;
+            // 就地记录回落原因：这里就是「不接管」的判定点，计数与实际分支必须同源。
+            // 不经过 skip(...)：那是「真缺陷 → dev 抛错」的通道，回落不是缺陷。
+            RenderDiagnostics.recordSkip(RenderSkipReason.UNMANAGED_ENTITY,
+                    "off-level 实体 " + RenderPorts.get().renderSystemPort().getEntityTypeId(entity)
+                            + " 解析不到 client entity，交回上游渲染");
+            return false;
         }
 
         var deferred = new ArrayList<Runnable>();
@@ -399,6 +414,7 @@ public final class EntityRenderOrchestrator {
 
         DETACHED_ANIMATION_STATES.put(uuid, new DetachedAnimationState(animation, ClientEntitySetup.frame()));
         pruneDetachedAnimationStates();
+        return true;
     }
 
     /** 淘汰超过帧龄上限与容量上限的 off-level 动画状态（CarryOn 放下生物后不再更新）。 */
