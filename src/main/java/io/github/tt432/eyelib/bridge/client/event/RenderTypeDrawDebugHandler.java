@@ -4,11 +4,13 @@ package io.github.tt432.eyelib.bridge.client.event;
 import io.github.tt432.eyelib.debug.rendercount.RenderTypeDrawStats;
 import net.minecraft.client.Minecraft;
 //? if <1.20.6 {
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.CustomizeGuiOverlayEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 //?} else {
+import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.CustomizeGuiOverlayEvent;
@@ -22,9 +24,9 @@ import net.neoforged.neoforge.client.event.RenderFrameEvent;
  * 渲染左列之前 post），因此不需要 mixin GUI。
  */
 //? if <1.20.6 {
-@Mod.EventBusSubscriber(modid = "eyelib")
+@Mod.EventBusSubscriber(modid = "eyelib", value = Dist.CLIENT)
 //?} else {
-@EventBusSubscriber(modid = "eyelib")
+@EventBusSubscriber(modid = "eyelib", value = Dist.CLIENT)
 //?}
 public final class RenderTypeDrawDebugHandler {
     private RenderTypeDrawDebugHandler() {

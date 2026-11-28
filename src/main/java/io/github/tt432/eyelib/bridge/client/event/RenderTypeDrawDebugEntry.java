@@ -10,6 +10,7 @@ import net.minecraft.client.gui.components.debug.DebugScreenProfile;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterDebugEntriesEvent;
@@ -40,7 +41,7 @@ final class RenderTypeDrawDebugEntry implements DebugScreenEntry {
     }
 
     /** 注册 entry 并放进默认 profile（F3 可见）。26.1.2 的 {@code @EventBusSubscriber} 已无 bus 属性，按事件类型自动路由。 */
-    @EventBusSubscriber(modid = "eyelib")
+    @EventBusSubscriber(modid = "eyelib", value = Dist.CLIENT)
     static final class Registration {
         private Registration() {
         }
@@ -59,7 +60,7 @@ final class RenderTypeDrawDebugEntry implements DebugScreenEntry {
      * 才 putAll），而 {@code DebugScreenEntryList} 早在 Minecraft 构造里就按旧 profile 建好了，
      * 因此只能在首帧重载一次默认 profile。玩家改过 debug-profile.json 时尊重其配置。
      */
-    @EventBusSubscriber(modid = "eyelib")
+    @EventBusSubscriber(modid = "eyelib", value = Dist.CLIENT)
     static final class FrameHandler {
         private static boolean profileChecked;
 
