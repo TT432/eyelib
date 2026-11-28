@@ -1,5 +1,6 @@
 package io.github.tt432.eyelib.importer.model.bbmodel;
 
+import com.google.gson.JsonObject;
 import com.mojang.datafixers.util.Either;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
@@ -11,6 +12,7 @@ import com.mojang.serialization.RecordBuilder;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
+import io.github.tt432.eyelib.importer.util.ImporterCodecUtil;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -20,6 +22,13 @@ import org.jspecify.annotations.Nullable;
 final class BbModelCodecs {
     private BbModelCodecs() {
     }
+
+    static final Codec<JsonObject> JSON_OBJECT_CODEC = ImporterCodecUtil.JSON_ELEMENT_CODEC.comapFlatMap(
+            json -> json.isJsonObject()
+                    ? DataResult.success(json.getAsJsonObject())
+                    : DataResult.error(() -> "Expected a JSON object, got " + json),
+            json -> json
+    );
 
     static final Codec<Vector2f> FLOATS2VEC2F_CODEC = Codec.FLOAT.listOf().xmap(
             l -> new Vector2f(l.get(0), l.get(1)),

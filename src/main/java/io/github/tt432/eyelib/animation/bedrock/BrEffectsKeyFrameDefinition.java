@@ -14,33 +14,46 @@ public record BrEffectsKeyFrameDefinition(
         float timestamp,
         String effect,
         Optional<String> locator,
-        Optional<MolangValue> preEffectScript
+        Optional<MolangValue> preEffectScript,
+        boolean bindToActor
 ) implements AnimationKeyframeDefinition {
+    public BrEffectsKeyFrameDefinition(float timestamp, String effect, Optional<String> locator,
+                                       Optional<MolangValue> preEffectScript) {
+        this(timestamp, effect, locator, preEffectScript, true);
+    }
+
     public static BrEffectsKeyFrameDefinition fromSchema(BrEffectsKeyFrame schema) {
-        return new BrEffectsKeyFrameDefinition(schema.timestamp(), schema.effect(), schema.locator(), schema.preEffectScript());
+        return new BrEffectsKeyFrameDefinition(
+                schema.timestamp(), schema.effect(), schema.locator(), schema.preEffectScript(), schema.bindToActor());
     }
 
     public BrEffectsKeyFrame toSchema() {
-        return new BrEffectsKeyFrame(timestamp, effect, locator, preEffectScript);
+        return new BrEffectsKeyFrame(timestamp, effect, locator, preEffectScript, bindToActor);
     }
 
     public record Factory(
             String effect,
             Optional<String> locator,
-            Optional<MolangValue> preEffectScript
+            Optional<MolangValue> preEffectScript,
+            boolean bindToActor
     ) {
+        public Factory(String effect, Optional<String> locator, Optional<MolangValue> preEffectScript) {
+            this(effect, locator, preEffectScript, true);
+        }
+
         public static final Codec<Factory> CODEC = RecordCodecBuilder.create(ins -> ins.group(
                 Codec.STRING.fieldOf("effect").forGetter(Factory::effect),
                 Codec.STRING.optionalFieldOf("locator").forGetter(Factory::locator),
-                MolangValue.CODEC.optionalFieldOf("pre_effect_script").forGetter(Factory::preEffectScript)
+                MolangValue.CODEC.optionalFieldOf("pre_effect_script").forGetter(Factory::preEffectScript),
+                Codec.BOOL.optionalFieldOf("bind_to_actor", true).forGetter(Factory::bindToActor)
         ).apply(ins, Factory::new));
 
         public BrEffectsKeyFrameDefinition to(float timestamp) {
-            return new BrEffectsKeyFrameDefinition(timestamp, effect, locator, preEffectScript);
+            return new BrEffectsKeyFrameDefinition(timestamp, effect, locator, preEffectScript, bindToActor);
         }
 
         public static Factory from(BrEffectsKeyFrameDefinition keyFrame) {
-            return new Factory(keyFrame.effect(), keyFrame.locator(), keyFrame.preEffectScript());
+            return new Factory(keyFrame.effect(), keyFrame.locator(), keyFrame.preEffectScript(), keyFrame.bindToActor());
         }
     }
 }

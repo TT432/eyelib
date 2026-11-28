@@ -11,25 +11,37 @@ public record BrEffectsKeyFrame(
         float timestamp,
         String effect,
         Optional<String> locator,
-        Optional<MolangValue> preEffectScript
+        Optional<MolangValue> preEffectScript,
+        boolean bindToActor
 ) {
+    public BrEffectsKeyFrame(float timestamp, String effect, Optional<String> locator,
+                             Optional<MolangValue> preEffectScript) {
+        this(timestamp, effect, locator, preEffectScript, true);
+    }
+
     public record Factory(
             String effect,
             Optional<String> locator,
-            Optional<MolangValue> preEffectScript
+            Optional<MolangValue> preEffectScript,
+            boolean bindToActor
     ) {
+        public Factory(String effect, Optional<String> locator, Optional<MolangValue> preEffectScript) {
+            this(effect, locator, preEffectScript, true);
+        }
+
         public static final Codec<Factory> CODEC = RecordCodecBuilder.create(ins -> ins.group(
                 Codec.STRING.fieldOf("effect").forGetter(o -> o.effect),
                 Codec.STRING.optionalFieldOf("locator").forGetter(o -> o.locator),
-                MolangValue.CODEC.optionalFieldOf("pre_effect_script").forGetter(o -> o.preEffectScript)
+                MolangValue.CODEC.optionalFieldOf("pre_effect_script").forGetter(o -> o.preEffectScript),
+                Codec.BOOL.optionalFieldOf("bind_to_actor", true).forGetter(o -> o.bindToActor)
         ).apply(ins, Factory::new));
 
         public BrEffectsKeyFrame to(float timestamp) {
-            return new BrEffectsKeyFrame(timestamp, effect, locator, preEffectScript);
+            return new BrEffectsKeyFrame(timestamp, effect, locator, preEffectScript, bindToActor);
         }
 
         public static Factory from(BrEffectsKeyFrame keyFrame) {
-            return new Factory(keyFrame.effect(), keyFrame.locator(), keyFrame.preEffectScript());
+            return new Factory(keyFrame.effect(), keyFrame.locator(), keyFrame.preEffectScript(), keyFrame.bindToActor());
         }
     }
 }

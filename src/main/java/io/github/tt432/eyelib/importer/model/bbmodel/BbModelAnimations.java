@@ -8,10 +8,12 @@ import io.github.tt432.eyelib.importer.animation.bedrock.BrEffectsKeyFrame;
 import io.github.tt432.eyelib.importer.animation.bedrock.BrLoopType;
 import io.github.tt432.eyelib.molang.MolangValue;
 import io.github.tt432.eyelib.molang.MolangValue3;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 
 /**
@@ -47,12 +49,39 @@ public final class BbModelAnimations {
 
     public static BrAnimationEntrySchema toEntrySchema(BbModelAnimation animation) {
         Map<String, BrBoneAnimationSchema> bones = new LinkedHashMap<>();
+        TreeMap<Float, List<BrEffectsKeyFrame>> soundEffects = emptyEffects();
+        TreeMap<Float, List<BrEffectsKeyFrame>> particleEffects = emptyEffects();
+        TreeMap<Float, List<MolangValue>> timeline = new TreeMap<>(Comparator.comparingDouble(Float::doubleValue));
         for (BbModelAnimation.Animator animator : animation.animators().values()) {
             TreeMap<Float, BrBoneKeyFrameSchema> position = new TreeMap<>();
             TreeMap<Float, BrBoneKeyFrameSchema> rotation = new TreeMap<>();
             TreeMap<Float, BrBoneKeyFrameSchema> scale = new TreeMap<>();
             for (BbModelAnimation.Keyframe keyframe : animator.keyframes()) {
                 if (keyframe.dataPoints().isEmpty()) {
+                    continue;
+                }
+                if (keyframe.channel().equals("sound") || keyframe.channel().equals("particle")) {
+                    TreeMap<Float, List<BrEffectsKeyFrame>> effects =
+                            keyframe.channel().equals("sound") ? soundEffects : particleEffects;
+                    for (BbModelAnimation.DataPoint point : keyframe.dataPoints()) {
+                        effects.computeIfAbsent(keyframe.time(), ignored -> new ArrayList<>())
+                                .add(new BrEffectsKeyFrame(
+                                        keyframe.time(),
+                                        point.effect(),
+                                        optionalText(point.locator()),
+                                        optionalMolang(point.script()),
+                                        point.bindToActor()
+                                ));
+                    }
+                    continue;
+                }
+                if (keyframe.channel().equals("timeline")) {
+                    for (BbModelAnimation.DataPoint point : keyframe.dataPoints()) {
+                        if (!point.script().isBlank()) {
+                            timeline.computeIfAbsent(keyframe.time(), ignored -> new ArrayList<>())
+                                    .add(new MolangValue(point.script()));
+                        }
+                    }
                     continue;
                 }
                 TreeMap<Float, BrBoneKeyFrameSchema> channel = switch (keyframe.channel()) {
@@ -87,11 +116,19 @@ public final class BbModelAnimations {
                 molangOrDefault(animation.blendWeight(), MolangValue.ONE),
                 molangOrDefault(animation.startDelay(), MolangValue.ZERO),
                 molangOrDefault(animation.loopDelay(), MolangValue.ZERO),
-                emptyEffects(),
-                emptyEffects(),
-                new TreeMap<>(Comparator.comparingDouble(Float::doubleValue)),
+                soundEffects,
+                particleEffects,
+                timeline,
                 bones
         );
+    }
+
+    private static Optional<String> optionalText(String value) {
+        return value.isBlank() ? Optional.empty() : Optional.of(value);
+    }
+
+    private static Optional<MolangValue> optionalMolang(String value) {
+        return value.isBlank() ? Optional.empty() : Optional.of(new MolangValue(value));
     }
 
     private static BrLoopType loopType(String loop) {

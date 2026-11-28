@@ -25,7 +25,12 @@ public final class BlockbenchModelImporter {
     }
 
     static ModelImporter.ImportResult importResult(BBModel source) {
-        ImportedModelData imported = ImportedModelTextureRepacker.repack(ImportedModelData.fromBlockbench(source));
+        return importResult(ImportedModelData.fromBlockbench(source));
+    }
+
+    /** 从已有中间模型构建运行时模型，供整份 .bbmodel 的两阶段导入复用。 */
+    public static ModelImporter.ImportResult importResult(ImportedModelData intermediate) {
+        ImportedModelData imported = ImportedModelTextureRepacker.repack(intermediate);
         return new ModelImporter.ImportResult(
                 ImportedModelBuilder.build(imported),
                 imported.textures().isEmpty() ? null : imported.textures().get(0).imageData()

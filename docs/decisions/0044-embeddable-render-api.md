@@ -1,6 +1,6 @@
 # ADR-0044：可嵌入渲染 API——宿主抽象、渲染产物与外部挂载声明
 
-> **状态**：已实施（2026-11-17）
+> **状态**：已实施（2026-11-17）；2026-11-25 补充 §2.2 词表项（`UNMANAGED_ENTITY`）与 §2.4 调用方契约
 > **关联**：ADR-0043（装备挂载抽象）、ADR-0019（attachable 缓存生命周期）、ADR-0038（姿态管道早于 shadow pass）
 > **触发**：`docs/gap-analysis/downstream-consumer-gaps.md` G1 / G2 / G3（motions4 消费方视角的可嵌入性缺口）
 
@@ -49,7 +49,7 @@ record RenderResult(Matrix4f entityPose, Matrix4f rootPose,
 - `renderResult()` 是新增入口，`render()` = `renderResult().drawn()`（保留布尔签名，不产生两套语义）。
 - `renderComponents()` 由 `boolean` 改为返回 `RenderResult`（仓库内与下游三处调用均为语句式，源码兼容）。
 - 矩阵空间：`rootPose` = 宿主位姿经 `RenderHost.applyRootPose` 之后，**不含**模型 Y 180° 翻转——与 `ModelPoseTransforms` 的入参一致，也与内置挂载使用的 `modelRoot` 同值。两个矩阵都是新副本（26.1 延迟 writer 执行时原 `PoseStack` 早已弹出）。
-- `RenderSkipReason` 是**唯一**的跳过原因词表（`MISSING_HOST`/`SCOPE_UNINITIALIZED`/`ANIMATION_MISSING`/`NO_COMPONENTS`/`NOT_READY`/`NOT_BAKED`），与 ADR-0045 的 `BakeState` 是投影关系（`PENDING` → `NOT_BAKED`）。
+- `RenderSkipReason` 是**唯一**的跳过原因词表（`MISSING_HOST`/`SCOPE_UNINITIALIZED`/`ANIMATION_MISSING`/`NO_COMPONENTS`/`NOT_READY`/`NOT_BAKED`/`UNMANAGED_ENTITY`），与 ADR-0045 的 `BakeState` 是投影关系（`PENDING` → `NOT_BAKED`）。词表按消费通路分三类：`MISSING_HOST`/`SCOPE_UNINITIALIZED`/`ANIMATION_MISSING` 经 `skip(...)` → 计数 + 首个现场 + dev 抛错（真缺陷）；`NO_COMPONENTS`/`NOT_READY`/`NOT_BAKED` 只随 `RenderResult.skipReason()` 返回调用方，不计数也不抛错（「这帧没有可画内容」）。`UNMANAGED_ENTITY` 是第三类：**正常回落**，但回落点位于返回 `boolean` 的实体渲染入口、没有 `RenderResult` 可承载，因此就地 `RenderDiagnostics.recordSkip`（计数 + 首个现场），且**不**经 `skip(...)` 的 fail-fast 通道。判定分支与计数必须同源。
 
 ### 2.3 外部挂载声明（G3）
 
@@ -73,14 +73,22 @@ AttachmentRegistry.register(source) → Registration(AutoCloseable)
 
 `RenderFrame` 暴露：宿主与其实体面、`renderData`、`clientEntity`、`models`/`primaryModel`、`tickedInfos`、`partialTick`/`light`/`overlay`、`sink`（+版本分叉的 vanilla 目标访问器）、`entityPose`/`rootPose`、`locator(name)`/`bonePose(name)`/`locatorNames()`（按模型弱引用缓存）、`newPose(matrix)`。
 
+### 2.4 下游调用方契约
+
+渲染入口（`render()` / `renderResult()` / `renderComponents()`）是同步入口，调用方需满足两条：
+
+1. **本帧 tick 已完成**（管线 `TickStage`，或显式 `EntityRenderOrchestrator.tickRenderData`）。实体渲染入口传的是 `RenderData` 的动画组件，未 tick 时 `tickedInfos`/`effects` 为 null → `ANIMATION_MISSING`：这是「调用方漏 tick」，按缺陷处理（dev 抛错），不给静默兜底。
+2. **未受管实体不会被接管，也不会被绘制**。off-level 实体（`EntityType.create(NBT)` 造的假实体，不参与管线遍历）在解析不到 client entity 时——例如 ysm GUI 预览用的假玩家，类型 `minecraft:player` 在当前 pack 内没有定义——`EntityRenderOrchestrator.renderEntityFromParams` 直接返回 `false`，由原版/上游渲染器绘制；eyelib 不为它合成模型，也不替它补 tick。该回落计一次 `UNMANAGED_ENTITY`（首个现场进 `getLastSkipDetail()`），不抛错。
+
 ## 3. 后果
 
 - 下游可以删除：`RenderSink` 根位姿装饰器、自采集 locator 表、`rightitem/leftitem` 判据、locator 前缀匹配、手写「首个 submit 假设」。首饰/乘客/携带宠物变成 `AttachmentRegistry.register(...)` + 若干声明。
-- **行为变化（有意，共 4 条）**：
+- **行为变化（有意，共 5 条）**：
   1. `renderComponents` 现在执行提交期变量注入（作物/核心动画获得子帧插值与 `attack_time`）。
   2. owner 不再被渲染无条件覆盖（同一 `RenderData` 换宿主需显式 `cap.init(newOwner)`）。
   3. 缺失宿主从「静默不渲染」变「诊断 + dev 抛错」。
   4. 锚定宿主不再画挂载物（修复「作物上出现玩家手持物」的潜伏错误显示）。
+  5. 未受管的 off-level 实体从「`ANIMATION_MISSING` 硬错误（dev 崩溃）」变「回落上游 + `UNMANAGED_ENTITY` 计数」。范围仅限该组合：受管实体漏 tick 仍是 `ANIMATION_MISSING` 缺陷，不在本条之内。
 - 未覆盖：外部声明是 additive，不能替换内置装备绘制（槽位 override 未做）；不做按 client entity/模型索引注册表（源自行过滤，避免注册时机与数据加载时机耦合）。
 
 ## 4. 验证
@@ -89,3 +97,4 @@ AttachmentRegistry.register(source) → Registration(AutoCloseable)
 - 单测（`AttachmentApiTest`）：骨骼链兜底与全缺失不兜底、`locator` 缺失 → 空、`locatorFamily` 前缀语义（含 `pet2`）、`modelRoot` 的 Y 180° 空间、`AttachmentRegistry` 注册/注销幂等、`RenderResult` 的跳过原因与位姿携带。
 - 编译与静态闸门：三节点 `compileJava`、`:1.20.1/:1.21.1/:26.1.2` 的 `test`（含 `ProxyAttachmentsTest`/`AttachablePolicyTest`/ArchUnit/Stonecutter 注释约束）、`nullawayMain`、`clientsmoke` 12/12。
 - **未验证（显式收窄）**：① `getSkipCount(MISSING_HOST)`/`getAttachmentDeclarationDroppedCount()` 的实际计数需要带真实装备与外部声明的运行场景，本次只验证了编译与既有 smoke；② m4mod 侧的首饰/乘客/携带宠物像素级 A/B **未启动客户端**（m4mod 只做了编译验证），因此「与迁移前逐帧一致」仍是待实机确认项；③ 26.1 的延迟提交下 `rootPose` 语义未实机核对。
+- 2026-11-25 补充项（`UNMANAGED_ENTITY` 与 §2.4 契约）：`:1.20.1:compileJava` / `:1.20.1:nullawayMain` / `:1.20.1:test` 全绿（298 suites / 1865 tests / 0 failures / 0 errors），新增单测 `RenderSkipDiagnosticsTest`（回落计数在严格模式下不抛错、与 `MISSING_HOST` 计数互不混同、随 `resetDiagnostics()` 复位、缺陷类跳过仍抛错）。**未验证**：① `UNMANAGED_ENTITY` 的真实运行计数（需 ysm GUI 预览实机触发，本次未启动客户端）；② `1.21.1`/`26.1.2` 只跑了 `compileJava`（各 `--offline` 退出码 0，实跑非 UP-TO-DATE，两节点生成的 `EntityRenderOrchestrator` 均含本次改动）；两节点的 `test`/`nullawayMain` 未跑。

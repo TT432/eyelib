@@ -53,7 +53,8 @@ public record BrAnimationEntrySchema(
             TreeMap<Float, List<BrEffectsKeyFrame>> result = new TreeMap<>(Comparator.comparingDouble(key -> key));
             map.forEach((key, value) -> {
                 float timestamp = Float.parseFloat(key);
-                result.put(timestamp, value.stream().map(frame -> new BrEffectsKeyFrame(timestamp, frame.effect(), frame.locator(), frame.preEffectScript())).toList());
+                result.put(timestamp, value.stream().map(frame -> new BrEffectsKeyFrame(
+                        timestamp, frame.effect(), frame.locator(), frame.preEffectScript(), frame.bindToActor())).toList());
             });
             return result;
         }, map -> {

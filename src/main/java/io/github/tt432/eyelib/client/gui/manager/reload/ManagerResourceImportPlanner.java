@@ -10,6 +10,7 @@ import io.github.tt432.eyelib.bridge.client.language.AddonLangPort;
 import io.github.tt432.eyelib.bridge.event.TextureChangedEventPublisher;
 import io.github.tt432.eyelib.util.codec.CodecOps;
 import io.github.tt432.eyelib.client.loader.BedrockAddonRuntimeBridge;
+import io.github.tt432.eyelib.client.loader.BbModelResourcePublication;
 import io.github.tt432.eyelib.client.manager.AttachableManager;
 import io.github.tt432.eyelib.client.manager.ClientEntityManager;
 import io.github.tt432.eyelib.client.manager.MaterialManager;
@@ -32,6 +33,8 @@ import io.github.tt432.eyelib.importer.addon.UiAssetRegistry;
 import io.github.tt432.eyelib.importer.animation.bedrock.BrAnimationSet;
 import io.github.tt432.eyelib.importer.animation.bedrock.controller.BrAnimationControllerSet;
 import io.github.tt432.eyelib.importer.entity.BrClientEntity;
+import io.github.tt432.eyelib.importer.model.bbmodel.BbModelImportedResources;
+import io.github.tt432.eyelib.importer.model.bbmodel.BbModelProjectImporter;
 import io.github.tt432.eyelib.importer.model.importer.ImportedImageData;
 import io.github.tt432.eyelib.importer.model.importer.ModelImporter;
 import io.github.tt432.eyelib.material.material.BrMaterial;
@@ -175,10 +178,11 @@ public final class ManagerResourceImportPlanner {
             AttachableManager.INSTANCE.replaceAll(flattened);
         }
 
-        Map<String, Map<String, Model>> parsedModels = ManagerResourceBatchPlanner.loadModelFiles(basePath, ModelImporter::importFile, LOGGER);
+        Map<String, ModelFileResources> parsedModels = ManagerResourceBatchPlanner.loadModelFiles(
+                basePath, ManagerResourceImportPlanner::importModelFile, LOGGER);
         LinkedHashMap<String, Model> models = new LinkedHashMap<>();
-        parsedModels.values().forEach(models::putAll);
-        // 替换模型
+        parsedModels.values().forEach(value -> models.putAll(value.models()));
+        // 普通模型整体替换；.bbmodel 模型随后与其他五类资源一起发布。
         ModelManager.INSTANCE.replaceAll(new LinkedHashMap<>(models));
 
         Map<String, BrMaterial> parsedMaterials = ManagerResourceBatchPlanner.loadStructuredFiles(
@@ -203,6 +207,9 @@ public final class ManagerResourceImportPlanner {
         reloadLangsFromDisk(basePath, logger);
         reloadFogsFromDisk(basePath, logger);
         reloadUiFilesFromDisk(basePath, logger);
+
+        parsedModels.forEach((file, value) -> value.bbModel().ifPresent(resources ->
+                BbModelResourcePublication.publish(bbModelSourceKey(Path.of(file)), resources, logger)));
     }
 
     /** 重扫 fogs/ 子树并整体替换 FogAssetRegistry（按 identifier 键控）。无激活 fog 时不影响 vanilla 雾。 */
@@ -384,7 +391,10 @@ public final class ManagerResourceImportPlanner {
                         }
                     }
                 }
-                case MODEL_BBMODEL -> ModelManager.INSTANCE.replaceAll(ModelImporter.importFile(file));
+                case MODEL_BBMODEL -> {
+                    BbModelImportedResources resources = BbModelProjectImporter.importFile(file);
+                    BbModelResourcePublication.publish(bbModelSourceKey(file), resources, logger);
+                }
                 case MATERIAL_FILE -> {
                     try (InputStream inputStream = Files.newInputStream(file)) {
                         JsonObject jo = GSON.fromJson(IOUtils.toString(inputStream, StandardCharsets.UTF_8), JsonObject.class);
@@ -442,6 +452,23 @@ public final class ManagerResourceImportPlanner {
             NativeImagePort.evictDerivedTextures();
             TextureChangedEventPublisher.post();
         }
+    }
+
+    private record ModelFileResources(
+            Map<String, Model> models,
+            Optional<BbModelImportedResources> bbModel
+    ) {
+    }
+
+    private static ModelFileResources importModelFile(Path file) throws IOException {
+        if (file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".bbmodel")) {
+            return new ModelFileResources(Map.of(), Optional.of(BbModelProjectImporter.importFile(file)));
+        }
+        return new ModelFileResources(ModelImporter.importFile(file), Optional.empty());
+    }
+
+    private static String bbModelSourceKey(Path file) {
+        return "bbmodel:" + file.toAbsolutePath().normalize();
     }
 
     private interface JsonFileParser<T> {

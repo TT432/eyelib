@@ -4,6 +4,7 @@ import io.github.tt432.eyelib.model.GlobalBoneIdHandler;
 import io.github.tt432.eyelib.model.VisibleBox;
 import io.github.tt432.eyelib.importer.model.bedrock.BedrockGeometryModel;
 import io.github.tt432.eyelib.importer.model.bbmodel.BBModel;
+import io.github.tt432.eyelib.importer.model.bbmodel.BbModelFormatSemantics;
 import io.github.tt432.eyelib.importer.model.bbmodel.Element;
 import io.github.tt432.eyelib.importer.model.bbmodel.FaceData;
 import io.github.tt432.eyelib.importer.model.bbmodel.Faces;
@@ -59,6 +60,35 @@ public record ImportedModelData(
     public record ImportedModelTexture(int width, int height, @Nullable ImportedImageData imageData) {
     }
 
+    /**
+     * bbmodel 面的 UV 坐标空间。对齐 Blockbench 的 Project.getUVWidth/getUVHeight：
+     * 格式开启 per_texture_uv_size 时取该纹理的 uv_width/uv_height，否则取项目 resolution
+     * （js/io/project.ts:273-278）。resolution 在 .bbmodel 里是顶层 resolution 字段。
+     */
+    private record UvSpace(int resolutionWidth, int resolutionHeight, boolean perTextureUvSize) {
+        static UvSpace of(BBModel model) {
+            return new UvSpace(
+                    Math.max(model.resolution().width(), 1),
+                    Math.max(model.resolution().height(), 1),
+                    BbModelFormatSemantics.perTextureUvSize(model.meta().modelFormat(), model.multiFileRuleset())
+            );
+        }
+
+        int widthOf(Texture texture) {
+            if (!perTextureUvSize) {
+                return resolutionWidth;
+            }
+            return texture.uvWidth() > 0 ? texture.uvWidth() : resolutionWidth;
+        }
+
+        int heightOf(Texture texture) {
+            if (!perTextureUvSize) {
+                return resolutionHeight;
+            }
+            return texture.uvHeight() > 0 ? texture.uvHeight() : resolutionHeight;
+        }
+    }
+
     public static ImportedModelData fromBlockbench(BBModel source) {
         Map<String, Group> groupMap = source.groups().stream().collect(Collectors.toMap(Group::uuid, group -> group));
         Map<String, Element> elementMap = new HashMap<>();
@@ -68,17 +98,18 @@ public record ImportedModelData(
             }
         }
 
+        UvSpace uvSpace = UvSpace.of(source);
         List<ImportedBoneData> bones = new ArrayList<>();
         List<String> rootCubeIds = new ArrayList<>();
         for (Outliner.CubeOrOutliner entry : source.outliner()) {
             if (entry.outliner() != null) {
-                processOutlinerEntry(entry.outliner(), null, elementMap, groupMap, source.textures(), bones);
+                processOutlinerEntry(entry.outliner(), null, elementMap, groupMap, source.textures(), uvSpace, bones);
             } else if (entry.uuid() != null) {
                 rootCubeIds.add(entry.uuid());
             }
         }
 
-        ImportedBoneData syntheticRoot = importedRootCubeBone(rootCubeIds, elementMap, source.textures());
+        ImportedBoneData syntheticRoot = importedRootCubeBone(rootCubeIds, elementMap, source.textures(), uvSpace);
         if (syntheticRoot != null) {
             bones.add(syntheticRoot);
         }
@@ -88,7 +119,7 @@ public record ImportedModelData(
     }
 
     @Nullable
-    private static ImportedBoneData importedRootCubeBone(List<String> cubeIds, Map<String, Element> elementMap, List<Texture> textures) {
+    private static ImportedBoneData importedRootCubeBone(List<String> cubeIds, Map<String, Element> elementMap, List<Texture> textures, UvSpace uvSpace) {
         if (cubeIds.isEmpty()) {
             return null;
         }
@@ -107,7 +138,7 @@ public record ImportedModelData(
                 continue;
             }
 
-            ImportedCubeData cube = importedCube(element, textures);
+            ImportedCubeData cube = importedCube(element, textures, uvSpace);
             if (cube != null) {
                 cubes.add(cube);
             }
@@ -288,16 +319,8 @@ public record ImportedModelData(
 
     private static List<ImportedModelTexture> importedTextures(List<Texture> textures) {
         return textures.stream()
-                .map(texture -> new ImportedModelTexture(textureWidth(texture), textureHeight(texture), texture.imageData()))
+                .map(texture -> new ImportedModelTexture(texture.imageWidth(), texture.imageHeight(), texture.imageData()))
                 .toList();
-    }
-
-    private static int textureWidth(Texture texture) {
-        return Math.max(texture.uvWidth(), Math.max(texture.width(), 1));
-    }
-
-    private static int textureHeight(Texture texture) {
-        return Math.max(texture.uvHeight(), Math.max(texture.height(), 1));
     }
 
     private static void processOutlinerEntry(
@@ -306,6 +329,7 @@ public record ImportedModelData(
             Map<String, Element> elementMap,
             Map<String, Group> groupMap,
             List<Texture> textures,
+            UvSpace uvSpace,
             List<ImportedBoneData> bones
     ) {
         Group group = groupMap.get(entry.uuid());
@@ -330,7 +354,7 @@ public record ImportedModelData(
                 continue;
             }
 
-            ImportedCubeData cube = importedCube(element, textures);
+            ImportedCubeData cube = importedCube(element, textures, uvSpace);
             if (cube != null) {
                 cubes.add(cube);
             }
@@ -352,12 +376,12 @@ public record ImportedModelData(
         bones.add(bone);
 
         for (Outliner child : entry.children()) {
-            processOutlinerEntry(child, bone, elementMap, groupMap, textures, bones);
+            processOutlinerEntry(child, bone, elementMap, groupMap, textures, uvSpace, bones);
         }
     }
 
     @Nullable
-    private static ImportedCubeData importedCube(Element element, List<Texture> textures) {
+    private static ImportedCubeData importedCube(Element element, List<Texture> textures, UvSpace uvSpace) {
         Vector3f from = element.from();
         Vector3f to = element.to();
         if (!"cube".equals(element.type())
@@ -389,12 +413,12 @@ public record ImportedModelData(
         );
         List<Vector3f> normals = normals(positions);
         List<List<Vector2f>> uvs = ObjectList.of(
-                uv(element, 4, textures),
-                uv(element, 5, textures),
-                uv(element, 1, textures),
-                uv(element, 0, textures),
-                uv(element, 3, textures),
-                uv(element, 2, textures)
+                uv(element, 4, textures, uvSpace),
+                uv(element, 5, textures, uvSpace),
+                uv(element, 1, textures, uvSpace),
+                uv(element, 0, textures, uvSpace),
+                uv(element, 3, textures, uvSpace),
+                uv(element, 2, textures, uvSpace)
         );
 
         List<ImportedFaceData> faces = new ArrayList<>();
@@ -687,7 +711,7 @@ public record ImportedModelData(
     }
 
     @Nullable
-    private static List<Vector2f> uv(Element element, int faceIndex, List<Texture> textures) {
+    private static List<Vector2f> uv(Element element, int faceIndex, List<Texture> textures, UvSpace uvSpace) {
         FaceData faceData = faceAt(element.faces(), faceIndex);
         if (faceData == null) {
             return null;
@@ -698,9 +722,9 @@ public record ImportedModelData(
         }
 
         Texture texture = textures.get(textureIndex);
-        float width = texture.uvWidth();
-        float height = texture.uvHeight();
-        if (width == 0 || height == 0) {
+        float width = uvSpace.widthOf(texture);
+        float height = uvSpace.heightOf(texture);
+        if (width <= 0 || height <= 0) {
             return null;
         }
 

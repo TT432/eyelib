@@ -1,0 +1,72 @@
+{
+  "meta": {"format_version": "4.5", "model_format": "bedrock", "box_uv": false},
+  "name": "hero",
+  "model_identifier": "geometry.robot",
+  "visible_box": [2, 2, 2],
+  "resolution": {"width": 16, "height": 16},
+  "elements": [],
+  "outliner": [],
+  "textures": [],
+  "animations": [
+    {
+      "uuid": "anim-walk",
+      "name": "animation.robot.walk",
+      "loop": "loop",
+      "length": 1.0,
+      "animators": {}
+    }
+  ],
+  "animation_controllers": [
+    {
+      "uuid": "controller-1",
+      "type": "animation_controller",
+      "name": "controller.animation.robot",
+      "initial_state": "state-moving",
+      "states": [
+        {
+          "uuid": "state-idle",
+          "name": "idle",
+          "animations": [
+            {"uuid": "link-1", "key": "walk", "animation": "anim-walk", "blend_value": ""}
+          ],
+          "transitions": [
+            {"uuid": "transition-1", "target": "state-moving", "condition": "query.is_moving"}
+          ],
+          "sounds": [
+            {"uuid": "sound-link-1", "effect": "smoke_sound", "file": "sound-uuid"}
+          ],
+          "particles": [],
+          "on_entry": "",
+          "on_exit": "",
+          "blend_transition": 0.2,
+          "blend_via_shortest_path": false
+        },
+        {
+          "uuid": "state-moving",
+          "name": "moving",
+          "animations": [
+            {"uuid": "link-2", "key": "walk", "animation": "anim-walk", "blend_value": "0.5"}
+          ],
+          "transitions": [
+            {"uuid": "transition-2", "target": "state-idle", "condition": "!query.is_moving"}
+          ],
+          "sounds": [],
+          "particles": [
+            {
+              "uuid": "particle-link-1",
+              "effect": "smoke:test_particle",
+              "locator": "hand",
+              "bind_to_actor": false,
+              "pre_effect_script": "v.p = 1;",
+              "file": "particle-uuid"
+            }
+          ],
+          "on_entry": "v.foo = 1\nv.bar = 2;",
+          "on_exit": "",
+          "blend_transition": 0.35,
+          "blend_via_shortest_path": true
+        }
+      ]
+    }
+  ]
+}

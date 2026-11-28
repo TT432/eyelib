@@ -48,9 +48,27 @@ import java.util.Map;
 public final class BedrockParticleRenderer implements ParticleRenderManager.ParticleRenderer {
     private final PoseStack poseStack;
 
+    //? if >=26.1 {
+    /** 26.1 提交制：本帧待写粒子按 RenderType 分组（identity 分组键即 {@link CachedRender#renderType()} 实例）。 */
+    private final java.util.Map<Object, java.util.List<BedrockParticleInstance>> pendingByRenderType =
+            new java.util.IdentityHashMap<>();
+    private final net.minecraft.client.renderer.SubmitNodeCollector collector;
+    //?}
+
+    //? if <26.1 {
     public BedrockParticleRenderer(PoseStack poseStack) {
         this.poseStack = poseStack;
     }
+    //?} else {
+    /**
+     * 26.1 构造：{@code poseStack} 为关卡根位姿（相机相对坐标由本类自行换算），
+     * {@code collector} 为关卡提交收集器；实际绘制发生在 {@link #finish()} 提交的回调里。
+     */
+    public BedrockParticleRenderer(PoseStack poseStack, net.minecraft.client.renderer.SubmitNodeCollector collector) {
+        this.poseStack = poseStack;
+        this.collector = collector;
+    }
+    //?}
 
     /**
      * 每 definition 缓存一次渲染所需的静态数据：组件三元组与 RenderType。
@@ -77,12 +95,35 @@ public final class BedrockParticleRenderer implements ParticleRenderManager.Part
         //? if <26.1 {
         VertexConsumer buffer = Minecraft.getInstance().renderBuffers().bufferSource()
                 .getBuffer((net.minecraft.client.renderer.RenderType) cached.renderType());
-        //?} else {
-        VertexConsumer buffer = Minecraft.getInstance().renderBuffers().bufferSource()
-                .getBuffer((net.minecraft.client.renderer.rendertype.RenderType) cached.renderType());
-        //?}
         render(particle, poseStack, buffer, cached);
+        //?} else {
+        // 26.1 是提交制：此刻只记录待写粒子，绘制回调在 renderSolid/TranslucentFeatures 阶段执行。
+        pendingByRenderType.computeIfAbsent(cached.renderType(), ignored -> new java.util.ArrayList<>()).add(particle);
+        //?}
     }
+
+    //? if >=26.1 {
+    @Override
+    public void finish() {
+        if (pendingByRenderType.isEmpty()) {
+            return;
+        }
+        pendingByRenderType.forEach((renderType, group) -> {
+            // 每个 RenderType 一个提交节点：节点内位姿是提交时刻的关卡根位姿快照，
+            // 按粒子逐个 push/pop 复用同一份快照，避免每粒子一个节点。
+            collector.submitCustomGeometry(poseStack, (net.minecraft.client.renderer.rendertype.RenderType) renderType,
+                    (submitPose, consumer) -> {
+                        PoseStack scratch = new PoseStack();
+                        scratch.last().set(submitPose);
+                        for (BedrockParticleInstance particle : group) {
+                            render(particle, scratch, consumer,
+                                    RENDER_CACHE.computeIfAbsent(particle.emitter().definition(), CachedRender::create));
+                        }
+                    });
+        });
+        pendingByRenderType.clear();
+    }
+    //?}
 
     private record CachedRender(
             @Nullable ParticleAppearanceBillboard billboard,

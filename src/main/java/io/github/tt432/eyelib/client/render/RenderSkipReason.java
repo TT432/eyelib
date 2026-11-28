@@ -21,5 +21,13 @@ public enum RenderSkipReason {
     /** 组件存在但全部未烘焙就绪（{@code readyForRendering()} 为 false）。 */
     NOT_READY,
     /** {@code skipIfUnbaked} 主动跳过本帧并提交后台预热。 */
-    NOT_BAKED
+    NOT_BAKED,
+    /**
+     * off-level 实体解析不到 client entity：eyelib 不接管它，交回原版/上游渲染器绘制
+     * （例：ysm GUI 预览用不入世界的假玩家，类型 {@code minecraft:player} 在当前 pack 里没有定义）。
+     * <p>
+     * 与其它原因的区别：这是**正常回落**而不是缺陷，因此只计数（dev 经
+     * {@link EntityRenderOrchestrator#getSkipCount} 读取），不参与 fail-fast。
+     */
+    UNMANAGED_ENTITY
 }
