@@ -80,6 +80,32 @@ Eyelib 客户端调试：用 mcmcp 拓展启动 MC 客户端、/eval 执行 Java
 - When 设计原则:
   - 无状态：所有状态从 AIDebugServer 端点实时查询。
   - mcmcp_launch 不自动重建、不跑构建：启动前要求 run 产物已生成，缺产物时报错并提示先跑 mcmcp_build；编译量大有超时风险时先 mcmcp_build 再 launch。
+- When EventBus 订阅缺 Dist 门（dist 盲区：专用服务端构造期崩溃）:
+  - 机理：注解省略 `value = Dist.CLIENT` 时，FML 在 `FMLModContainer.constructMod` 阶段对专用服务端同样执行
+    `AutomaticEventSubscriber.inject` → `EventBus.registerClass`；EventBus 经 `EventListenerHelper.computeListenerList`
+    反射解析监听方法参数的事件类型（`Class.getConstructor`），参数构造器形参含 `com.mojang.blaze3d.*` /
+    `net.minecraft.client.*` 的事件（如 `CustomizeGuiOverlayEvent.DebugText` 首参是 `Window`）即触发 `RuntimeDistCleaner`。
+  - 症状原文：`Attempted to load class com/mojang/blaze3d/platform/Window for invalid dist DEDICATED_SERVER`
+    + `Failed to register automatic subscribers. ModID: <modid>`，整个 mod 在 CONSTRUCT 阶段加载失败、服务端起不来。
+  - 致命性二分：类级 `@OnlyIn(CLIENT)` 命中 → 抛异常，构建期即失败；成员级 client 引用（方法体/字段/反射目标）
+    → 只记 ERROR 行、不抛异常，进程继续跑。
+  - NEVER 判定「服务端是否崩溃」禁止以日志出现 invalid dist 行为准——成员级引用也会打这行。三条硬证据：
+    1) 服务端是否打印 `Done (`；2) `crash-reports/` 是否新增文件；3) gradle / server 进程退出码。
+  - 检测：`grep -rn "EventBusSubscriber" src/main/java`，逐文件确认 `import ...api.distmarker.Dist` 且注解带
+    `value = Dist.CLIENT`；`bridge/client/**` 下的类尤其要逐条查（缺项最集中）。
+  - 正确写法（`Dist` 的 import 随 Stonecutter 分支切换）：Forge 分支 `import net.minecraftforge.api.distmarker.Dist`
+    + `@Mod.EventBusSubscriber(modid = "eyelib", value = Dist.CLIENT)`；NeoForge 分支 `import net.neoforged.api.distmarker.Dist`
+    + `@EventBusSubscriber(modid = "eyelib", value = Dist.CLIENT)`；两个注解行都包在 `//? if <1.20.6 {` / `//?} else {` 内。
+  - 残留待办：`src/main/java/io/github/tt432/eyelib/bridge/client/render/adapter/RenderStageLifecycleHooks.java:20`
+    （1.20.1）/ `:22`（1.21.1）/ `:24`（26.1.2）的订阅者注解仍缺 `value = Dist.CLIENT`——专用服务端上照旧执行
+    `Class.forName("io.github.tt432.eyelib.client.ClientBootstrap").getMethod("wire").invoke(null)`（`:33-34`，
+    异常被 `catch (Exception ignored)` 吞掉），只留 1 行
+    `Attempted to load class net/minecraft/client/multiplayer/ClientLevel for invalid dist DEDICATED_SERVER`，
+    并让 `RenderStageRegistries` 在服务端注册 1 个客户端渲染阶段订阅者
+    （日志 `[RenderStage] 1 subscriber(s) registered`）。修法：注解补 `value = Dist.CLIENT`。
+  - 已核实的非问题（同样缺 Dist 但无需 gate）：`src/main/java/io/github/tt432/eyelib/bridge/client/ClientTaskScheduler.java:19`
+    与 `src/main/java/io/github/tt432/eyelib/bridge/molang/mapping/MolangMappingTreeLifecycleHooks.java:19`
+    的监听方法参数只引用 Forge/NeoForge 事件类（`TickEvent` / `FMLCommonSetupEvent`），不含 MC client 包类型，登记时不触发 dist 校验。
 
 ## Workflow
 1. 查询会话状态 mcmcp_status(info="all")
