@@ -49,7 +49,6 @@ import net.minecraft.resources.Identifier;
 //?}
 //? if <26.1 {
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL14;
 //?}
 
 import java.util.Locale;
@@ -264,7 +263,7 @@ public final class BrRenderTypeFactory {
                 // Oculus/Iris 光影激活时不走自定义 shader：非 Iris 自有 ShaderInstance.apply() 会被
                 // DepthColorStorage 锁深度/颜色写入（零像素，OculusCompat 实证）；光影下光照模型本就由
                 // pack 接管，vanilla 批次经 ExtendedShader/FallbackShader 豁免锁定，语义正确
-                ShaderInstance unlit = ParticleUnlitShaders.unlitShader();
+                ShaderInstance unlit = ParticleUnlitShaders.unlitShader(state);
                 if (unlit != null) {
                     return unlit;
                 }
@@ -299,13 +298,17 @@ public final class BrRenderTypeFactory {
                                 BlendFactor.One,
                                 BlendFactor.OneMinusSrcAlpha));
                         RenderSystem.enableBlend();
-                        GL14.glBlendFuncSeparate(
+                        // 经由 RenderSystem 更新 GlStateManager 混合缓存，避免直调 GL14 导致后续 RenderType 缓存错判
+                        RenderSystem.blendFuncSeparate(
                                 mapBlendFactorToGl(blend.blendSrc()),
                                 mapBlendFactorToGl(blend.blendDst()),
                                 mapBlendFactorToGl(blend.alphaSrc()),
                                 mapBlendFactorToGl(blend.alphaDst()));
                     },
-                    RenderSystem::disableBlend
+                    () -> {
+                        RenderSystem.disableBlend();
+                        RenderSystem.defaultBlendFunc();
+                    }
             );
         };
     }

@@ -106,12 +106,23 @@ public final class ParticleComponentManager {
     }
 
     private static List<EmitterParticleComponent> decodeEmitterComponents(ParticleDefinition definition) {
-        List<EmitterParticleComponent> components = new ArrayList<>();
+        List<EmitterParticleComponent> lifetimeComponents = new ArrayList<>();
+        List<EmitterParticleComponent> otherComponents = new ArrayList<>();
         definition.rawComponents().forEach((key, value) -> decode(key, value)
                 .filter(EmitterParticleComponent.class::isInstance)
                 .map(EmitterParticleComponent.class::cast)
-                .ifPresent(components::add));
-        return List.copyOf(components);
+                .ifPresent(component -> {
+                    // 生命周期组件先于发射率组件执行，避免 JSON 键序导致首步重入或销毁步多发
+                    if (component instanceof EmitterLifetimeOnce
+                            || component instanceof EmitterLifetimeLooping
+                            || component instanceof EmitterLifetimeExpression) {
+                        lifetimeComponents.add(component);
+                    } else {
+                        otherComponents.add(component);
+                    }
+                }));
+        lifetimeComponents.addAll(otherComponents);
+        return List.copyOf(lifetimeComponents);
     }
 
     private static List<ParticleParticleComponent> decodeParticleComponents(ParticleDefinition definition) {

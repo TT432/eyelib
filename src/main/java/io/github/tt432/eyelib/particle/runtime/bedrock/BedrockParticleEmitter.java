@@ -183,15 +183,20 @@ public final class BedrockParticleEmitter implements EmitterParticleComponent.Em
             return;
         }
 
-        while (timer.canNextStep()) {
+        while (!removed && timer.canNextStep()) {
             components.forEach(component -> component.onPreTick(this));
-            components.forEach(component -> component.onTick(this));
+            for (EmitterParticleComponent component : components) {
+                if (removed) {
+                    break;
+                }
+                component.onTick(this);
+            }
         }
     }
 
     @Override
     public void emit() {
-        if (!enabled || components.stream().anyMatch(component -> !component.canEmit(this))) {
+        if (removed || !enabled || components.stream().anyMatch(component -> !component.canEmit(this))) {
             return;
         }
 

@@ -1,5 +1,8 @@
 package io.github.tt432.eyelib.particle.runtime.bedrock.component;
 
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
+import io.github.tt432.eyelib.TestCodecUtil;
 import io.github.tt432.eyelib.molang.MolangScope;
 import io.github.tt432.eyelib.molang.MolangValue;
 import io.github.tt432.eyelib.molang.MolangValue4;
@@ -41,6 +44,53 @@ class ParticleAppearanceTintingTest {
                 new ParticleAppearanceTinting.Color(gradient, MolangValue.getConstant(0.5F))
         );
         assertEquals(0xFF7F7F7F, gradientTint.getColor(particle));
+    }
+
+    @Test
+    void staticColorPreservesAlphaAndClampsChannels() {
+        FakeParticle particle = new FakeParticle();
+
+        ParticleAppearanceTinting lowAlpha = new ParticleAppearanceTinting(
+                false,
+                new MolangValue4(MolangValue.ONE, MolangValue.getConstant(0.5F), MolangValue.ZERO, MolangValue.getConstant(0.25F)),
+                null
+        );
+        assertEquals(0x3FFF7F00, lowAlpha.getColor(particle), "静态 RGBA 必须保留第 4 分量 Alpha");
+
+        ParticleAppearanceTinting outOfRange = new ParticleAppearanceTinting(
+                false,
+                new MolangValue4(MolangValue.getConstant(-0.5F), MolangValue.getConstant(1.5F),
+                        MolangValue.getConstant(Float.NaN), MolangValue.getConstant(2.0F)),
+                null
+        );
+        assertEquals(0xFF00FF00, outOfRange.getColor(particle), "超界与 NaN 通道应钳位到 0..255 不串位");
+    }
+
+    @Test
+    void gradientDecodesSixAndEightDigitHexColors() {
+        var json = JsonParser.parseString("""
+                {
+                  "color": {
+                    "interpolant": "variable.particle_age / variable.particle_lifetime",
+                    "gradient": {
+                      "0.0": "#1A9437FF",
+                      "1.0": "#FFFFFF"
+                    }
+                  }
+                }
+                """);
+        ParticleAppearanceTinting tinting = TestCodecUtil.unwrap(
+                ParticleAppearanceTinting.CODEC.parse(JsonOps.INSTANCE, json));
+
+        FakeParticle start = new FakeParticle();
+        start.scope.set("variable.particle_age", () -> 0.0F);
+        start.scope.set("variable.particle_lifetime", () -> 1.0F);
+        assertEquals(0x1A9437FF, tinting.getColor(start));
+
+        FakeParticle end = new FakeParticle();
+        end.scope.set("variable.particle_age", () -> 1.0F);
+        end.scope.set("variable.particle_lifetime", () -> 1.0F);
+        assertEquals(0xFFFFFFFF, tinting.getColor(end), "6 位 #RRGGBB 梯度应默认不透明 Alpha=0xFF");
     }
 
     private static final class FakeParticle implements ParticleParticleComponent.ParticleAccess {

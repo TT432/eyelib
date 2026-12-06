@@ -34,11 +34,25 @@ public record ParticleAppearanceTinting(
     public int getColor(ParticleAccess particle) {
         if (!isGradient) {
             // 不变量：!isGradient 时 staticColor 必非空（CODEC 工厂保证）
-            Vector4f mul = Objects.requireNonNull(staticColor).eval(particle.molangScope()).mul(255);
-            return 0xFF_00_00_00 | ((int) mul.x) << 16 | ((int) mul.y) << 8 | ((int) mul.z);
+            Vector4f rgba = Objects.requireNonNull(staticColor).eval(particle.molangScope());
+            int r = toColorChannel(rgba.x);
+            int g = toColorChannel(rgba.y);
+            int b = toColorChannel(rgba.z);
+            int a = toColorChannel(rgba.w);
+            return (a << 24) | (r << 16) | (g << 8) | b;
         }
         // 不变量：isGradient 时 gradientColor 必非空（CODEC 工厂保证）
         return Objects.requireNonNull(gradientColor).getColor(particle.molangScope());
+    }
+
+    private static int toColorChannel(float value) {
+        if (!Float.isFinite(value) || value <= 0F) {
+            return 0;
+        }
+        if (value >= 1F) {
+            return 255;
+        }
+        return (int) (value * 255F);
     }
 
     public record Color(
@@ -52,7 +66,11 @@ public record ParticleAppearanceTinting(
         ).apply(ins, Color::new));
 
         public int getColor(MolangScope scope) {
-            float v = interpolant.eval(scope);
+            if (gradient.isEmpty()) {
+                return 0xFF_FF_FF_FF;
+            }
+            float raw = interpolant.eval(scope);
+            float v = Float.isFinite(raw) ? raw : 0F;
             var before = gradient.floorEntry(v);
             var after = gradient.higherEntry(v);
 
@@ -86,8 +104,14 @@ public record ParticleAppearanceTinting(
 
         private static TreeMap<Float, Integer> decodeGradient(Map<String, String> values) {
             TreeMap<Float, Integer> result = new TreeMap<>(Comparator.comparingDouble(k -> k));
-            values.forEach((key, value) -> result.put(Float.parseFloat(key), Integer.parseUnsignedInt(value.substring(1), 16)));
+            values.forEach((key, value) -> result.put(Float.parseFloat(key), parseHexColor(value)));
             return result;
+        }
+
+        private static int parseHexColor(String value) {
+            String hex = value.startsWith("#") ? value.substring(1) : value;
+            int parsed = Integer.parseUnsignedInt(hex, 16);
+            return hex.length() <= 6 ? (0xFF_00_00_00 | parsed) : parsed;
         }
 
         private static Map<String, String> encodeGradient(TreeMap<Float, Integer> values) {
