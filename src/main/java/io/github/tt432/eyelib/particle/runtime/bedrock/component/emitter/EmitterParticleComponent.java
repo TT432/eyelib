@@ -58,6 +58,10 @@ public interface EmitterParticleComponent extends ParticleComponent {
 
         void setEnabled(boolean enabled);
 
+        default boolean enabled() {
+            return true;
+        }
+
         void remove();
 
         default RandomGenerator random() {

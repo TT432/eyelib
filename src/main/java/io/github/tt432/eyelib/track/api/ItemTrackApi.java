@@ -6,6 +6,7 @@ import io.github.tt432.eyelib.bridge.track.ItemTrackTagPort;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.Objects;
 
 /**
  * ItemStack 追踪 ID 的获取与分配。
@@ -41,10 +42,12 @@ public final class ItemTrackApi {
     }
 
     /**
-     * 比较两个 ItemStack 是否 ID 一致（用于严格同步场景）。
+     * 同步时只比较实际写入的追踪 ID。两侧都未分配时相等，仅一侧已分配时不等。
+     * 不使用 {@link #getId} 的临时哈希值，否则未追踪的物品副本也会触发更新。
      */
     public static boolean hasSameTrackId(ItemStack a, ItemStack b) {
-        return getId(a) == getId(b);
+        return Objects.equals(ItemTrackTagPort.getLongOrNull(a, EyelibTrack.TRACK_ID_KEY),
+                ItemTrackTagPort.getLongOrNull(b, EyelibTrack.TRACK_ID_KEY));
     }
 
     /**

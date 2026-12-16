@@ -4,6 +4,7 @@ package io.github.tt432.eyelib.bridge.material.adapter;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import io.github.tt432.eyelib.bridge.material.ResourceLocationBridge;
 import io.github.tt432.eyelib.material.port.PortRenderPass.Transparency;
+import io.github.tt432.eyelib.material.render.BrRenderState;
 import net.minecraft.client.renderer.ShaderInstance;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -46,16 +47,23 @@ import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 public final class ParticleUnlitShaders {
     private static final Logger LOGGER = LoggerFactory.getLogger(ParticleUnlitShaders.class);
 
-    // 1.20.1 与 1.21.1 的 vanilla 母版不同（1.21.1 fog_distance 2 参签名、cutout.fsh 不声明 normal 输入），
-    // 资产按版本分开（同 LegacySkinningManager 先例）
+    // 1.20.1 与 1.21.1 的 vanilla 母版不同（1.21.1 fog_distance 2 参签名、cutout/solid.fsh 不声明 normal 输入），
+    // 资产按版本分开（同 LegacySkinningManager 先例）；
+    // cutout 与 soft 分离：软 alpha 粒子（blend/add）和 opaque 不能走 rendertype_entity_cutout.fsh 的 0.1 裁剪；
+    // 1.20.1 的 ShaderInstance.apply() 会再执行 JSON 的 BlendMode，故 add 独立声明加色混合以防覆盖 RenderType 设置。
     //? if <1.20.6 {
-    private static final String SHADER_NAME = "particle_unlit";
+    private static final String CUTOUT_SHADER_NAME = "particle_unlit";
+    private static final String SOFT_SHADER_NAME = "particle_unlit_soft";
+    private static final String ADD_SHADER_NAME = "particle_unlit_add";
     //?} else {
-    private static final String SHADER_NAME = "particle_unlit_121";
+    private static final String CUTOUT_SHADER_NAME = "particle_unlit_121";
+    private static final String SOFT_SHADER_NAME = "particle_unlit_121_soft";
     //?}
 
-    private static @Nullable ShaderInstance unlit;
+    private static @Nullable ShaderInstance unlitCutout;
+    private static @Nullable ShaderInstance unlitSoft;
     //? if <1.20.6 {
+    private static @Nullable ShaderInstance unlitAdd;
     private static final Map<Transparency, ShaderInstance> TEXTURE_COLOR = new EnumMap<>(Transparency.class);
     //?}
 
@@ -67,20 +75,15 @@ public final class ParticleUnlitShaders {
         //? if <1.20.6 {
         TEXTURE_COLOR.clear();
         io.github.tt432.eyelib.bridge.client.render.adapter.TextureColorWorldPass.clear();
+        unlitAdd = null;
         //?}
         // 重载清理：vanilla 负责关闭旧 ShaderInstance
-        unlit = null;
-        try {
-            event.registerShader(new ShaderInstance(event.getResourceProvider(),
-                            ResourceLocationBridge.fromParts("eyelib", SHADER_NAME),
-                            DefaultVertexFormat.NEW_ENTITY),
-                    shader -> unlit = shader);
-        } catch (IOException e) {
-            // 绝不能把异常抛出事件总线——RegisterShadersEvent 中断会让 vanilla 着色器全部缺失，
-            // 客户端必崩（2026-08-27 实证）；回退 vanilla entity shader（方向光近似）
-            LOGGER.error("eyelib:{} 注册失败，粒子回退 vanilla 方向光着色", SHADER_NAME, e);
-        }
+        unlitCutout = null;
+        unlitSoft = null;
+        registerUnlitVariant(event, CUTOUT_SHADER_NAME, shader -> unlitCutout = shader);
+        registerUnlitVariant(event, SOFT_SHADER_NAME, shader -> unlitSoft = shader);
         //? if <1.20.6 {
+        registerUnlitVariant(event, ADD_SHADER_NAME, shader -> unlitAdd = shader);
         try {
             for (var transparency : List.of(Transparency.TRANSLUCENT, Transparency.ADDITIVE,
                     Transparency.ALPHA_TEST, Transparency.SOLID)) {
@@ -94,9 +97,37 @@ public final class ParticleUnlitShaders {
         //?}
     }
 
-    /** 无方向光粒子 shader；重载窗口期或注册失败为 null，调用方须回退 vanilla shader。 */
+    private static void registerUnlitVariant(RegisterShadersEvent event, String shaderName,
+                                             java.util.function.Consumer<ShaderInstance> consumer) {
+        try {
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                            ResourceLocationBridge.fromParts("eyelib", shaderName),
+                            DefaultVertexFormat.NEW_ENTITY),
+                    consumer);
+        } catch (IOException e) {
+            // 绝不能把异常抛出事件总线——RegisterShadersEvent 中断会让 vanilla 着色器全部缺失，
+            // 客户端必崩（2026-08-27 实证）；回退 vanilla entity shader（方向光近似）
+            LOGGER.error("eyelib:{} 注册失败，粒子回退 vanilla 方向光着色", shaderName, e);
+        }
+    }
+
+    /** 无方向光粒子 cutout shader；重载窗口期或注册失败为 null，调用方须回退 vanilla shader。 */
     public static @Nullable ShaderInstance unlitShader() {
-        return unlit;
+        return unlitCutout;
+    }
+
+    /** 按渲染状态选择匹配的无方向光粒子 shader（cutout / soft / 1.20.1 additive）。 */
+    public static @Nullable ShaderInstance unlitShader(BrRenderState state) {
+        if (state.surfaceClass() == BrRenderState.SurfaceClass.CUTOUT
+                || state.surfaceClass() == BrRenderState.SurfaceClass.EMISSIVE_CUTOUT) {
+            return unlitCutout;
+        }
+        //? if <1.20.6 {
+        if (state.transparency() == BrRenderState.Transparency.ADDITIVE) {
+            return unlitAdd != null ? unlitAdd : unlitSoft;
+        }
+        //?}
+        return unlitSoft != null ? unlitSoft : unlitCutout;
     }
 
     //? if <1.20.6 {

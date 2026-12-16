@@ -187,36 +187,41 @@ public interface RenderTypeResolver {
         PortResourceLocation id = materialName.contains(":")
                 ? PortResourceLocation.parse(materialName)
                 : PortResourceLocation.of("minecraft", materialName);
+        Optional<BrRenderState> builtinState = builtinParticleState(id.path(), lit);
+        if (builtinState.isPresent()) {
+            BrRenderState state = builtinState.get();
+            return new EntityRenderTypeData(id, state.isSolid(),
+                    tex -> BrRenderTypeFactory.create(tex, state, BrRenderTypeFactory.PassKind.PARTICLE));
+        }
+        // 非内建粒子材质：按实体材质语义解析（方向光），与原 fallback 行为一致
+        return resolve(id);
+    }
+
+    /** 内建粒子材质名解析为带光照轴的 {@link BrRenderState}；非内建返回空。 */
+    public static Optional<BrRenderState> builtinParticleState(String materialPath, boolean lit) {
         BrRenderState.LightingModel lighting = lit
                 ? BrRenderState.LightingModel.AMBIENT
                 : BrRenderState.LightingModel.NONE;
-        return switch (id.path()) {
-            case "particles_opaque", "particles_base" -> new EntityRenderTypeData(id, true,
-                    tex -> BrRenderTypeFactory.create(tex, particleState(
-                            BrRenderState.SurfaceClass.OPAQUE, BrRenderState.Transparency.NONE, true, lighting),
-                            BrRenderTypeFactory.PassKind.PARTICLE));
-            case "particles_alpha" -> new EntityRenderTypeData(id, false,
-                    tex -> BrRenderTypeFactory.create(tex, particleState(
-                            BrRenderState.SurfaceClass.CUTOUT, BrRenderState.Transparency.ALPHA_TEST, false, lighting),
-                            BrRenderTypeFactory.PassKind.PARTICLE));
-            case "particles_blend" -> new EntityRenderTypeData(id, false,
-                    tex -> BrRenderTypeFactory.create(tex, particleState(
-                            BrRenderState.SurfaceClass.TRANSLUCENT, BrRenderState.Transparency.BLEND, false, lighting),
-                            BrRenderTypeFactory.PassKind.PARTICLE));
-            case "particles_add" -> new EntityRenderTypeData(id, false,
-                    tex -> BrRenderTypeFactory.create(tex,
-                            BrRenderStateFactory.from(particleAdd()).withLighting(lighting),
-                            BrRenderTypeFactory.PassKind.PARTICLE));
-            // 非内建粒子材质：按实体材质语义解析（方向光），与原 fallback 行为一致
-            default -> resolve(id);
+        return switch (materialPath) {
+            case "particles_opaque", "particles_base" -> Optional.of(particleState(
+                    BrRenderState.SurfaceClass.OPAQUE, BrRenderState.Transparency.NONE, true, true, lighting));
+            case "particles_alpha" -> Optional.of(particleState(
+                    BrRenderState.SurfaceClass.CUTOUT, BrRenderState.Transparency.ALPHA_TEST, false, true, lighting));
+            // 半透明/加色粒子不写深度：MC 按 RenderType 分批绘制，写深度会让先绘的浅色烟雾/光环遮挡后绘烟层与加色核心
+            case "particles_blend" -> Optional.of(particleState(
+                    BrRenderState.SurfaceClass.TRANSLUCENT, BrRenderState.Transparency.BLEND, false, false, lighting));
+            case "particles_add" -> Optional.of(
+                    BrRenderStateFactory.from(particleAdd()).withLighting(lighting));
+            default -> Optional.empty();
         };
     }
 
-    /** 内建粒子材质的渲染状态：默认深度/写掩码/无模板，lightmap/overlay 直通（同原 vanilla RenderType 组合）。 */
+    /** 内建粒子材质的渲染状态：默认深度测试/无模板，lightmap/overlay 直通。 */
     private static BrRenderState particleState(
             BrRenderState.SurfaceClass surfaceClass,
             BrRenderState.Transparency transparency,
             boolean cull,
+            boolean writeDepth,
             BrRenderState.LightingModel lighting
     ) {
         return new BrRenderState(
@@ -224,7 +229,7 @@ public interface RenderTypeResolver {
                 cull,
                 transparency,
                 new BrRenderState.Depth(true, Optional.empty()),
-                new BrRenderState.WriteMask(true, true),
+                new BrRenderState.WriteMask(true, writeDepth),
                 Optional.empty(),
                 Optional.empty(),
                 true,
@@ -243,7 +248,7 @@ public interface RenderTypeResolver {
                 Optional.empty(),
                 Optional.empty(),
                 java.util.Set.of(),
-                java.util.Set.of(GLStates.Blending, GLStates.DisableCulling),
+                java.util.Set.of(GLStates.Blending, GLStates.DisableCulling, GLStates.DisableDepthWrite),
                 java.util.List.of(),
                 Optional.empty(),
                 new ResolvedBrMaterial.BlendState(

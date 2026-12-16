@@ -76,14 +76,16 @@ public record ParticleAppearanceBillboard(
         ).apply(ins, UV::new));
 
         public Vector4f getUV(MolangScope scope, float lifetime, float time) {
+            float tw = textureWidth > 0 ? textureWidth : 1F;
+            float th = textureHeight > 0 ? textureHeight : 1F;
             if (flipbook.isEmpty()) {
                 Vector2f base = uv.eval(scope);
                 Vector2f size = uvSize.eval(scope);
                 return new Vector4f(base.x, base.y, size.x, size.y)
-                        .div(textureWidth, textureHeight, textureWidth, textureHeight);
+                        .div(tw, th, tw, th);
             }
-            return flipbook.get(scope, lifetime, time, textureWidth, textureHeight)
-                    .div(textureWidth, textureHeight, textureWidth, textureHeight);
+            return flipbook.get(scope, lifetime, time, tw, th)
+                    .div(tw, th, tw, th);
         }
 
         public record Flipbook(
@@ -116,25 +118,82 @@ public record ParticleAppearanceBillboard(
                 MolangValue2 buv = Objects.requireNonNull(baseUV);
                 MolangValue2 suv = Objects.requireNonNull(stepUV);
                 MolangValue2 szuv = Objects.requireNonNull(sizeUV);
+                Vector2f baseVec = buv.eval(scope);
+                Vector2f stepVec = suv.eval(scope);
                 float sizeX = szuv.getX(scope);
                 float sizeY = szuv.getY(scope);
-                int max;
-                if (maxFrame != null) {
-                    max = (int) Math.floor(maxFrame.eval(scope)) - 1;
+                int frameCount = resolveFrameCount(scope, baseVec, stepVec, sizeX, sizeY, textureWidth, textureHeight);
+                if (frameCount <= 1) {
+                    return new Vector4f(baseVec.x, baseVec.y, sizeX, sizeY);
+                }
+
+                int frame;
+                if (stretchToLifetime) {
+                    if (!Float.isFinite(lifetime) || lifetime <= 0F || !Float.isFinite(time) || time <= 0F) {
+                        frame = 0;
+                    } else {
+                        // Bedrock / Wintersky 语义：N 帧均分整个 lifetime（fps = N / lifetime），末帧占满最后 1/N 时长
+                        double progress = (double) time / (double) lifetime;
+                        frame = (int) Math.floor(progress * frameCount);
+                    }
                 } else {
-                    // max_frame 缺省：按纹理网格列数×行数推导最后一帧索引
-                    int columns = sizeX > 0 ? (int) Math.floor(textureWidth / sizeX) : 1;
-                    int rows = sizeY > 0 ? (int) Math.floor(textureHeight / sizeY) : 1;
-                    max = Math.max(columns, 1) * Math.max(rows, 1) - 1;
+                    float fps = Objects.requireNonNull(framesPerSecond).eval(scope);
+                    if (!Float.isFinite(fps) || fps <= 0F || !Float.isFinite(time) || time <= 0F) {
+                        frame = 0;
+                    } else {
+                        frame = (int) Math.floor((double) fps * (double) time);
+                    }
                 }
-                int frame = stretchToLifetime
-                        ? (int) Math.floor((time / lifetime) * max)
-                        : (int) Math.floor(Objects.requireNonNull(framesPerSecond).eval(scope) * time);
-                if (frame > max) {
-                    frame = loop ? frame % (max + 1) : max;
+
+                if (frame < 0) {
+                    frame = 0;
+                } else if (frame >= frameCount) {
+                    frame = loop ? frame % frameCount : frameCount - 1;
                 }
-                Vector2f base = buv.eval(scope).add(suv.eval(scope).mul(frame));
-                return new Vector4f(base.x, base.y, sizeX, sizeY);
+
+                Vector2f uv = baseVec.add(stepVec.mul(frame));
+                return new Vector4f(uv.x, uv.y, sizeX, sizeY);
+            }
+
+            private int resolveFrameCount(MolangScope scope, Vector2f baseVec, Vector2f stepVec,
+                                          float sizeX, float sizeY, float textureWidth, float textureHeight) {
+                if (maxFrame != null) {
+                    float evaluated = maxFrame.eval(scope);
+                    if (!Float.isFinite(evaluated) || evaluated < 1F) {
+                        return 1;
+                    }
+                    return (int) Math.floor(evaluated);
+                }
+                // max_frame 缺省：按 base_UV 沿 step_UV 在纹理边界内可步进的有效帧数推导，避免图外采样
+                if (!Float.isFinite(textureWidth) || !Float.isFinite(textureHeight)
+                        || textureWidth <= 0F || textureHeight <= 0F
+                        || !Float.isFinite(sizeX) || !Float.isFinite(sizeY)
+                        || sizeX <= 0F || sizeY <= 0F) {
+                    return 1;
+                }
+                int framesAlongX = framesAlongAxis(baseVec.x, stepVec.x, sizeX, textureWidth);
+                int framesAlongY = framesAlongAxis(baseVec.y, stepVec.y, sizeY, textureHeight);
+                if (framesAlongX == Integer.MAX_VALUE && framesAlongY == Integer.MAX_VALUE) {
+                    return 1;
+                }
+                return Math.max(1, Math.min(framesAlongX, framesAlongY));
+            }
+
+            private static int framesAlongAxis(float base, float step, float size, float limit) {
+                if (!Float.isFinite(step) || step == 0F) {
+                    return Integer.MAX_VALUE;
+                }
+                if (step > 0F) {
+                    double available = (double) limit - (double) base - (double) size;
+                    if (available < 0.0) {
+                        return 1;
+                    }
+                    return (int) Math.floor(available / step) + 1;
+                }
+                if (base <= 0F) {
+                    return 1;
+                }
+                return (int) Math.floor((double) base / -step) + 1;
             }
 
             public boolean isEmpty() {

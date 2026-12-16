@@ -70,7 +70,7 @@ ItemStack **首次进入需要追踪的上下文**时分配 ID：
 ### ID 比较策略
 
 - **宽松比较**（堆叠判定）：`isSameItemSameTags` 忽略 `eyelib_track_id` → 不同 ID 的同种物品仍可堆叠
-- **严格比较**（同步检测）：`triggerSlotListeners` / `equipmentHasChanged` 恢复 ID 感知 → 动画状态正确触发更新
+- **严格比较**（同步检测）：`triggerSlotListeners` / `equipmentHasChanged` 在原版比较通过后，额外比较实际存储的追踪 ID。两侧均未分配或 ID 数值相同才相等；仅一侧有 ID 或 ID 变化时必须同步。
 - 实现方式：`ItemStackMixin` 拦截 `Objects.equals(tag, tag)` 在比较时剥离追踪 ID
 
 ## 缓存架构
@@ -207,7 +207,7 @@ public class MyAnimatedSwordItem extends SwordItem implements TrackableItem {
 1. eyelfib-track 不能依赖根模块 → 通过接口注入实现解耦
 2. 动画跳变：split/merge 时动画可能不连续，这是可接受的折中（与 GeckoLib 相同）
 3. 客户端 ID 来源：服务端同步的 NBT 标签 → 客户端 `getId()` 直接读取
-4. 兜底：无追踪 ID 时回退 `stack.hashCode()` 作为临时 ID
+4. 兜底：无追踪 ID 时 `getId()` 用 `stack.hashCode()` 作为渲染缓存的临时 ID；`hasSameTrackId()` 不使用该兜底。
 5. 服务端状态：`AnimationComponent` 仅在客户端有意义，服务端仅负责 ID 分配
 
 ---

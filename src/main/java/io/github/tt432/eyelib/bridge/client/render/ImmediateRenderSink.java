@@ -10,7 +10,7 @@ import io.github.tt432.eyelib.bridge.material.MaterialPort;
 import io.github.tt432.eyelib.bridge.material.adapter.TextureColorMaterial;
 import io.github.tt432.eyelib.bridge.client.render.adapter.TextureColorWorldPass;
 import com.mojang.blaze3d.vertex.BufferUploader;
-import org.lwjgl.system.MemoryUtil;
+import io.github.tt432.eyelib.bridge.client.render.adapter.LegacyBufferCleanup;
 //?} else {
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
@@ -337,9 +337,7 @@ final class ImmediateRenderSink implements RenderSink {
         }
 
         void release() {
-            buffer.discard();
-            // 1.20.1 BufferBuilder 用 native malloc：只丢 Java 对象不会释放堆外内存。
-            MemoryUtil.memFree(buffer.buffer);
+            LegacyBufferCleanup.releaseOwned(buffer);
         }
     }
     //?} else {

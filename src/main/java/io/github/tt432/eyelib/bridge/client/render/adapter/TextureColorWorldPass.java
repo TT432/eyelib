@@ -89,9 +89,7 @@ public final class TextureColorWorldPass {
 
         void clear() {
             for (Batch batch : batches.values()) {
-                batch.buffer.discard();
-                // 1.20.1 BufferBuilder 使用 native malloc，丢弃 Java 对象不会释放它。
-                org.lwjgl.system.MemoryUtil.memFree(batch.buffer.buffer);
+                LegacyBufferCleanup.releaseOwned(batch.buffer);
             }
             batches.clear();
             collecting = false;

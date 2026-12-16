@@ -113,7 +113,100 @@ class ParticleAppearanceBillboardFlipbookTest {
         ParticleAppearanceBillboard billboard =
                 TestCodecUtil.unwrap(ParticleAppearanceBillboard.CODEC.parse(JsonOps.INSTANCE, json));
         Vector4f uv = billboard.uv().flipbook().get(new MolangScope(), 2F, 1F, 1080F, 120F);
-        // lifetime=2、time=1 → 50% → frame = floor(0.5 * 8) = 4
+        // lifetime=2、time=1 → 50% → frame = floor(0.5 * 9) = 4
         assertEquals(4F * 120F, uv.x, 0.001F);
+    }
+
+    @Test
+    void stretchToLifetimeGivesLastFrameFullEqualDuration() {
+        var json = JsonParser.parseString("""
+                {
+                  "size": [0.15, 0.15],
+                  "uv": {
+                    "texture_width": 16,
+                    "texture_height": 112,
+                    "flipbook": {
+                      "base_UV": [0, 0],
+                      "size_UV": [16, 16],
+                      "step_UV": [0, 16],
+                      "frames_per_second": 7,
+                      "max_frame": 7,
+                      "stretch_to_lifetime": true,
+                      "loop": false
+                    }
+                  }
+                }
+                """);
+        ParticleAppearanceBillboard billboard =
+                TestCodecUtil.unwrap(ParticleAppearanceBillboard.CODEC.parse(JsonOps.INSTANCE, json));
+        MolangScope scope = new MolangScope();
+
+        // 7 帧均分 lifetime=1.0：每帧占 1/7，中点 (k + 0.5)/7 应严格命中第 k 帧
+        for (int k = 0; k < 7; k++) {
+            float sampleTime = (k + 0.5F) / 7.0F;
+            Vector4f uv = billboard.uv().flipbook().get(scope, 1.0F, sampleTime, 16F, 112F);
+            assertEquals(k * 16F, uv.y, 0.001F, "第 " + k + " 帧中点应显示索引 " + k);
+        }
+        // 寿命终点仍夹取在末帧索引 6，不越界到 112
+        Vector4f endUv = billboard.uv().flipbook().get(scope, 1.0F, 1.0F, 16F, 112F);
+        assertEquals(6F * 16F, endUv.y, 0.001F);
+    }
+
+    @Test
+    void nonZeroBaseUvWithoutMaxFrameStaysWithinTextureBounds() {
+        var json = JsonParser.parseString("""
+                {
+                  "size": [0.2, 0.2],
+                  "uv": {
+                    "texture_width": 16,
+                    "texture_height": 112,
+                    "flipbook": {
+                      "base_UV": [0, 32],
+                      "size_UV": [16, 16],
+                      "step_UV": [0, 16],
+                      "stretch_to_lifetime": true,
+                      "loop": false
+                    }
+                  }
+                }
+                """);
+        ParticleAppearanceBillboard billboard =
+                TestCodecUtil.unwrap(ParticleAppearanceBillboard.CODEC.parse(JsonOps.INSTANCE, json));
+        // 从第 3 行 (y=32) 开始到 112 共有 5 帧（y = 32, 48, 64, 80, 96）
+        Vector4f endUv = billboard.uv().flipbook().get(new MolangScope(), 1.0F, 0.99F, 16F, 112F);
+        assertEquals(96F, endUv.y, 0.001F);
+    }
+
+    @Test
+    void invalidFrameCountAndLifetimeDoNotThrowOrSampleOutOfBounds() {
+        var json = JsonParser.parseString("""
+                {
+                  "size": [0.2, 0.2],
+                  "uv": {
+                    "texture_width": 16,
+                    "texture_height": 112,
+                    "flipbook": {
+                      "base_UV": [0, 16],
+                      "size_UV": [16, 16],
+                      "step_UV": [0, 16],
+                      "max_frame": 0,
+                      "stretch_to_lifetime": true,
+                      "loop": true
+                    }
+                  }
+                }
+                """);
+        ParticleAppearanceBillboard billboard =
+                TestCodecUtil.unwrap(ParticleAppearanceBillboard.CODEC.parse(JsonOps.INSTANCE, json));
+        MolangScope scope = new MolangScope();
+
+        Vector4f zeroMaxUv = billboard.uv().flipbook().get(scope, 1.0F, 0.5F, 16F, 112F);
+        assertEquals(16F, zeroMaxUv.y, 0.001F);
+
+        Vector4f zeroLifeUv = billboard.uv().flipbook().get(scope, 0.0F, 0.5F, 16F, 112F);
+        assertEquals(16F, zeroLifeUv.y, 0.001F);
+
+        Vector4f negTimeUv = billboard.uv().flipbook().get(scope, 1.0F, -0.5F, 16F, 112F);
+        assertEquals(16F, negTimeUv.y, 0.001F);
     }
 }

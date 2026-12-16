@@ -21,8 +21,11 @@ Bedrock 粒子光照语义与 vanilla 实体不同：粒子光照**无方向项*
 | `AMBIENT` | 仅 lightmap tint | Bedrock lit 粒子 |
 | `NONE` | 不受光照 | Bedrock unlit 粒子 |
 
-`NONE` 与 `AMBIENT` 实现上共用同一 shader（`eyelib:particle_unlit`），光照差异由
+`NONE` 与 `AMBIENT` 实现上共用同族无方向光顶点着色器（`eyelib:particle_unlit` / `eyelib:particle_unlit_121`），光照差异由
 顶点 UV2（lightmap 坐标）承载：unlit 顶点 UV2 置满亮度，lit 顶点取场景光照。
+按材质片元与混合语义细分变体：cutout 走 `rendertype_entity_cutout`（保留 `0.1` Alpha 裁剪）；
+soft / opaque / add 走 `rendertype_entity_solid`（保留软边缘，不触发 `0.1` 裁剪）；
+1.20.1 的 `particles_add` 另用独立加色混合描述符 `particle_unlit_add.json`，避免 `ShaderInstance.apply()` 内的 `BlendMode` 覆盖 `RenderType` 混合因子。
 
 ## 映射规则
 
@@ -30,12 +33,12 @@ Bedrock 粒子光照语义与 vanilla 实体不同：粒子光照**无方向项*
 （`lit` = 实体描述是否存在 `minecraft:particle_appearance_lighting` 组件，
 true → `AMBIENT`，false → `NONE`）：
 
-| 材质 | SurfaceClass | Transparency | cull |
-|------|-------------|--------------|------|
-| `particles_opaque` / `particles_base` | OPAQUE | NONE | true |
-| `particles_alpha` | CUTOUT | ALPHA_TEST | false |
-| `particles_blend` | TRANSLUCENT | BLEND | false |
-| `particles_add` | `particleAdd()` 派生 | ADDITIVE | — |
+| 材质 | SurfaceClass | Transparency | cull | writeDepth |
+|------|-------------|--------------|------|------------|
+| `particles_opaque` / `particles_base` | OPAQUE | NONE | true | true |
+| `particles_alpha` | CUTOUT | ALPHA_TEST | false | true |
+| `particles_blend` | TRANSLUCENT | BLEND | false | false |
+| `particles_add` | `particleAdd()` 派生 | ADDITIVE | false | false |
 
 全部经 `BrRenderTypeFactory.create` 构造带光照轴的 `BrRenderState`，不再回退
 vanilla 逐行复刻路径。
@@ -65,9 +68,10 @@ vanilla 逐行复刻路径。
 
 ## 副作用
 
-- 新增 shader 资产：`assets/eyelib/shaders/core/particle_unlit.json`（≤1.20.1）与
-  `particle_unlit_121.json`（1.21+），fsh 复用 vanilla，vsh 自维护——须与 vanilla
-  fog/lightmap/overlay 语义同步维护。
+- shader 资产：
+  - `assets/eyelib/shaders/core/particle_unlit.json`（1.20.1 cutout）、`particle_unlit_soft.json`（1.20.1 soft/opaque）、`particle_unlit_add.json`（1.20.1 additive）
+  - `assets/eyelib/shaders/core/particle_unlit_121.json`（1.21.1 cutout）、`particle_unlit_121_soft.json`（1.21.1 soft/opaque/additive）
+  fsh 复用 vanilla（cutout / solid），vsh 自维护——须与 vanilla fog/lightmap/overlay 语义同步维护。
 - 光影激活时 unlit 粒子退化为 vanilla 着色（是否出现视角相关 diffuse 由 pack
   决定），退化优于零像素消失。
 
