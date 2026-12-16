@@ -96,13 +96,10 @@ Eyelib 客户端调试：用 mcmcp 拓展启动 MC 客户端、/eval 执行 Java
   - 正确写法（`Dist` 的 import 随 Stonecutter 分支切换）：Forge 分支 `import net.minecraftforge.api.distmarker.Dist`
     + `@Mod.EventBusSubscriber(modid = "eyelib", value = Dist.CLIENT)`；NeoForge 分支 `import net.neoforged.api.distmarker.Dist`
     + `@EventBusSubscriber(modid = "eyelib", value = Dist.CLIENT)`；两个注解行都包在 `//? if <1.20.6 {` / `//?} else {` 内。
-  - 残留待办：`src/main/java/io/github/tt432/eyelib/bridge/client/render/adapter/RenderStageLifecycleHooks.java:20`
-    （1.20.1）/ `:22`（1.21.1）/ `:24`（26.1.2）的订阅者注解仍缺 `value = Dist.CLIENT`——专用服务端上照旧执行
-    `Class.forName("io.github.tt432.eyelib.client.ClientBootstrap").getMethod("wire").invoke(null)`（`:33-34`，
-    异常被 `catch (Exception ignored)` 吞掉），只留 1 行
-    `Attempted to load class net/minecraft/client/multiplayer/ClientLevel for invalid dist DEDICATED_SERVER`，
-    并让 `RenderStageRegistries` 在服务端注册 1 个客户端渲染阶段订阅者
-    （日志 `[RenderStage] 1 subscriber(s) registered`）。修法：注解补 `value = Dist.CLIENT`。
+  - `RenderStageLifecycleHooks` 虽然监听的是 `FMLCommonSetupEvent`，但会反射调用 `ClientBootstrap.wire()`
+    并注册渲染订阅者，三个版本都必须限定 `value = Dist.CLIENT`。只捕获反射异常不能阻止专服加载客户端类。
+    回归时除了确认专服启动到 `Done (`，还要确认没有 `ClientLevel for invalid dist DEDICATED_SERVER`
+    和 `[RenderStage] ... subscriber(s) registered`；客户端则应保留渲染订阅者注册日志。
   - 已核实的非问题（同样缺 Dist 但无需 gate）：`src/main/java/io/github/tt432/eyelib/bridge/client/ClientTaskScheduler.java:19`
     与 `src/main/java/io/github/tt432/eyelib/bridge/molang/mapping/MolangMappingTreeLifecycleHooks.java:19`
     的监听方法参数只引用 Forge/NeoForge 事件类（`TickEvent` / `FMLCommonSetupEvent`），不含 MC client 包类型，登记时不触发 dist 校验。
